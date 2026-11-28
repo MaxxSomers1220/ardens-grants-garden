@@ -72,7 +72,7 @@ function terraceWalk(coordinates, lawn, bands, markers, picks, study) {
   const byId = new Map(picks.map(pick => [pick.id, pick]));
   const stops = [{ id: "entrance", label: "Entrance", slots: bands[0]?.slots ?? [] }, ...bands];
   let previousProgress = 0;
-  const walkStops = stops.map(({ id, label, slots }, index) => {
+  const deadlineStops = stops.map(({ id, label, slots }, index) => {
     const marker = markers[index].point;
     // Leave a path sample for each remaining shelf even when adjacent shelves are shallow.
     const candidates = !study && index
@@ -103,6 +103,35 @@ function terraceWalk(coordinates, lawn, bands, markers, picks, study) {
     }
     const target = position.clone().addScaledVector(aim, Math.max(1.5, position.distanceTo(interest)));
     return { position, target, label, markerId: id, progress };
+  });
+
+  function scenicStop(first, next, band, fraction, label) {
+    const progress = lerp(first.progress, next.progress, fraction);
+    const position = walkTrail(progress);
+    const forward = walkTrail(lerp(progress, next.progress, .20)).sub(position).setY(0).normalize();
+    // Favor a plant far enough to see its whole silhouette and angled toward the next bend.
+    let target = next.target;
+    let best = Infinity;
+    for (const slot of band.slots) {
+      const pick = byId.get(slot.record.opportunity_id);
+      const crown = pick.position.clone().addScaledVector(pick.axis ?? up, pick.height * .57);
+      const direction = crown.clone().sub(position).setY(0);
+      const preferredDistance = Math.max(1.35, pick.height * 1.75);
+      const cost = Math.abs(Math.log(direction.length() / preferredDistance)) - .30 * direction.normalize().dot(forward);
+      if (cost < best) {
+        best = cost;
+        target = crown;
+      }
+    }
+    return { position, target, label, markerId: null, progress };
+  }
+
+  const walkStops = deadlineStops.flatMap((stop, index) => {
+    if (index === 0) return [stop, scenicStop(stop, deadlineStops[1], bands[0], .49, "Along the rows")];
+    if (index === 1 && bands.length > 1) {
+      return [stop, scenicStop(stop, deadlineStops[2], bands[1], .53, "Between terraces")];
+    }
+    return [stop];
   });
   return { walkStops, walkTrail };
 }
