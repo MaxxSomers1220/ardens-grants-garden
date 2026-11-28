@@ -7,6 +7,9 @@ const defaultPose = { yaw: .22, pitch: .66, zoom: 1 };
 const rarePose = { yaw: .33, pitch: .54, zoom: 1 };
 const { clamp, lerp } = THREE.MathUtils;
 const gestureThreshold = 6;
+const walkZoomLevels = [.65, .8, 1, 1.22, 1.45];
+const defaultWalkZoom = 2;
+const walkZoomDuration = 250;
 
 function loop(width, depth, roundness, elevation, waviness, phase) {
   return Array.from({ length: 64 }, (_, index) => {
@@ -253,6 +256,8 @@ export function createGardenBed3D({
   let walkYaw = 0;
   let walkPitch = 0;
   let walkTravel = null;
+  let walkZoom = defaultWalkZoom;
+  let walkLens = null;
   let lastWalkAt = null;
 
   function reportUnavailable(error) {
@@ -288,7 +293,7 @@ export function createGardenBed3D({
       }
       camera.updateMatrixWorld();
       camera.updateProjectionMatrix();
-      unitsPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / height;
+      unitsPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (height * camera.zoom);
       return;
     }
     const distance = 38;
@@ -340,13 +345,23 @@ export function createGardenBed3D({
 
   function showWalkState() {
     const count = layout?.walkStops?.length || 0;
-    onWalk({ index: walkStop, count, moving: Boolean(walkTravel), label: layout?.walkStops?.[walkStop]?.label || "" });
+    onWalk({
+      index: walkStop, count, moving: Boolean(walkTravel), label: layout?.walkStops?.[walkStop]?.label || "",
+      canZoomOut: walkZoom > 0, canZoomIn: walkZoom < walkZoomLevels.length - 1,
+    });
+  }
+
+  function resetWalkLens() {
+    walkZoom = defaultWalkZoom;
+    walkCamera.zoom = walkZoomLevels[walkZoom];
+    walkLens = null;
   }
 
   function setWalk(enabled) {
     if (!layout?.walkStops?.length || enabled === (walkStop >= 0)) return;
     walkStop = enabled ? 0 : -1;
     walkTravel = null;
+    resetWalkLens();
     lastWalkAt = null;
     walkYaw = walkPitch = 0;
     gesture = undefined;
@@ -382,7 +397,7 @@ export function createGardenBed3D({
   }
 
   function canPick() {
-    return visible && !walkTravel && framedWalkStop === walkStop;
+    return visible && !walkTravel && !walkLens && framedWalkStop === walkStop;
   }
 
   function rayPick({ clientX, clientY, pointerType }) {
@@ -435,14 +450,23 @@ export function createGardenBed3D({
       renderer.setSize(w, h, false);
       dirty = true;
     }
-    const sceneChanged = dirty || Boolean(walkTravel);
+    const sceneChanged = dirty || Boolean(walkTravel || walkLens);
     dirty = false;
-    if (walkTravel) {
-      if (lastWalkAt !== null) walkTravel.elapsed += Math.min(now - lastWalkAt, 100);
+    if (walkTravel || walkLens) {
+      const delta = lastWalkAt === null ? 0 : Math.min(now - lastWalkAt, 100);
       lastWalkAt = now;
-      if (reducedMotion.matches || walkTravel.elapsed >= walkTravel.duration) {
-        walkTravel = null;
-        showWalkState();
+      if (walkTravel) {
+        walkTravel.elapsed += delta;
+        if (reducedMotion.matches || walkTravel.elapsed >= walkTravel.duration) {
+          walkTravel = null;
+          showWalkState();
+        }
+      }
+      if (walkLens) {
+        walkLens.elapsed += delta;
+        const t = reducedMotion.matches ? 1 : Math.min(walkLens.elapsed / walkZoomDuration, 1);
+        walkCamera.zoom = lerp(walkLens.from, walkZoomLevels[walkZoom], t * t * (3 - 2 * t));
+        if (t === 1) walkLens = null;
       }
     }
     if (sceneChanged) frameCamera();
@@ -466,9 +490,10 @@ export function createGardenBed3D({
         terraceCount: String(bed.deadlinePath.terraces.length),
         yaw: pose.yaw.toFixed(4), pitch: pose.pitch.toFixed(4), zoom: pose.zoom.toFixed(4),
         cameraMode: walkStop < 0 ? "overview" : "walk", walkStop: String(walkStop), walkMoving: String(Boolean(walkTravel)),
+        walkZoom: walkCamera.zoom.toFixed(3), walkZooming: String(Boolean(walkLens)),
         triangles: String(renderer.info.render.triangles), drawCalls: String(renderer.info.render.calls),
       });
-      if (walkTravel) onTerraces([]);
+      if (walkTravel || walkLens) onTerraces([]);
       else {
         const marked = walkStop < 0 ? layout.markers :
           layout.markers.filter(marker => marker.id === layout.walkStops[walkStop].markerId);
@@ -491,7 +516,7 @@ export function createGardenBed3D({
       pendingHover = undefined;
       hover(rayPick(event));
     }
-    if (swaying || walkTravel) requestFrame(false);
+    if (swaying || walkTravel || walkLens) requestFrame(false);
   }
 
   function rotate({ yaw = 0, pitch = 0 } = {}) {
@@ -542,6 +567,7 @@ export function createGardenBed3D({
     walkStop = -1;
     framedWalkStop = null;
     walkTravel = null;
+    resetWalkLens();
     lastWalkAt = null;
     showWalkState();
     hover(null);
@@ -652,12 +678,33 @@ export function createGardenBed3D({
     setWalk,
     stepWalk,
     zoom(factor) {
-      if (walkStop >= 0 || !Number.isFinite(factor) || factor <= 0) return;
-      pose.zoom = clamp(pose.zoom * factor, .79, 1.95);
+      if (!Number.isFinite(factor) || factor <= 0) return;
+      if (walkStop >= 0) {
+        const next = clamp(walkZoom + Math.sign(factor - 1), 0, walkZoomLevels.length - 1);
+        if (next === walkZoom) return;
+        if (!walkTravel && !walkLens) lastWalkAt = null;
+        walkZoom = next;
+        if (reducedMotion.matches || !visible) {
+          walkCamera.zoom = walkZoomLevels[walkZoom];
+          walkLens = null;
+        } else {
+          walkLens = { from: walkCamera.zoom, elapsed: 0 };
+        }
+        gesture = undefined;
+        pendingHover = undefined;
+        hover(null);
+        showWalkState();
+      } else {
+        pose.zoom = clamp(pose.zoom * factor, .79, 1.95);
+      }
       requestFrame();
     },
     reset() {
-      if (walkStop >= 0) walkYaw = walkPitch = 0;
+      if (walkStop >= 0) {
+        walkYaw = walkPitch = 0;
+        resetWalkLens();
+        showWalkState();
+      }
       else Object.assign(pose, bed?.id === "rare" ? rarePose : defaultPose);
       requestFrame();
     },
