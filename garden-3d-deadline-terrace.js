@@ -1,8 +1,10 @@
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 import { addGlobeCrops } from "./garden-globe-crops.js";
+import { createBedGlobe } from "./garden-bed-globe.js";
 
 const up = new THREE.Vector3(0, 1, 0);
 const { lerp, smoothstep } = THREE.MathUtils;
+const globeCoverRings = [.1, .2, .3, .4, .5, .6, .7, .8, .9];
 
 const originalDepth = 2.72;
 const shelfGap = .54;
@@ -136,7 +138,7 @@ function terraceWalk(coordinates, lawn, bands, markers, picks, study) {
   return { walkStops, walkTrail };
 }
 
-export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, loop, addTrail, groundShadow }) {
+export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, loop, addTrail, groundShadow, globe = false }) {
   const environmentBed = bed.id === "earth";
   const bands = bed.deadlinePath.terraces;
   const width = 9.20;
@@ -177,11 +179,12 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
   const lawn = (x, z) => .05
     + approachSteps.reduce((height, [low, high]) => height + approachRise * smoothstep(-z, low, high), 0)
     + .043 * Math.sin(x * .67 + z * .51);
-  const floor = createSurface();
+  const floor = createSurface(globe ? globeCoverRings : undefined);
   const apron = loop(13.12, 11.46 + extraDepth * 2, .56, lawn, .27, 1.7);
   const ledge = loop(12.92, 11.25 + extraDepth * 2, .58, (x, z) => lawn(x, z) - .15, .25, 1.7);
   const underside = loop(12.03, 10.41 + extraDepth * 2, .59, (x, z) => -.49 + .06 * Math.sin(x + z * .2), .24, 1.66);
-  floor.wall(underside, ledge, index => earth.clone().multiplyScalar(.89 + .12 * Math.cos(index * .96)));
+  const round = globe ? createBedGlobe(apron, ledge, { earth, dry, ink, deep }) : null;
+  if (!round) floor.wall(underside, ledge, index => earth.clone().multiplyScalar(.89 + .12 * Math.cos(index * .96)));
   floor.wall(ledge, apron, index => deep.clone().lerp(earth, .52 + .10 * Math.sin(index)));
   const meadow = moss.clone().lerp(straw, .13);
   floor.cover(apron, lawn, ({ x, z }) => moss.clone().lerp(meadow,
@@ -256,8 +259,18 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
   const groundMesh = floor.mesh();
   groundMesh.name = "Garden entrance and deadline terrace soil";
   const cropGroup = new THREE.Group();
-  plotGroup.add(groundShadow(underside, ink.clone().lerp(earth, .37)), groundMesh, cropGroup);
-  const crops = addGlobeCrops(THREE, cropGroup, terraces.map(terrace => terrace.plot), paint, { detailedBed: true });
+  if (round) {
+    plotGroup.add(round.bodyMesh, round.bend(groundMesh), cropGroup);
+  } else {
+    plotGroup.add(groundShadow(underside, ink.clone().lerp(earth, .37)), groundMesh, cropGroup);
+  }
+  const cropPlots = terraces.map(({ plot, center }) => round ? {
+    ...plot,
+    cropScale: 1.22,
+    normalAt: (x, z) => round.normalAt(x, center - z),
+    point: (x, z, lift) => round.point(plot.point(x, z, lift)),
+  } : plot);
+  const crops = addGlobeCrops(THREE, cropGroup, cropPlots, paint, { detailedBed: true });
 
   const detail = createSurface();
   const irrigated = createSurface();
@@ -323,8 +336,21 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
     }
   }
   const wet = irrigated.mesh();
-  plotGroup.add(detail.mesh(), wet);
+  const detailMesh = detail.mesh();
+  plotGroup.add(round ? round.bend(detailMesh) : detailMesh, round ? round.bend(wet) : wet);
 
+  if (round) {
+    const globeMarkers = markers.map(({ id, point }) => ({ id, point: round.point(point) }));
+    const terraceAnchors = terraces.map(({ band, center, top }) => {
+      const x = 1.8;
+      return { id: band.id, point: round.point(new THREE.Vector3(x, top(x, center) + .35, center)) };
+    });
+    return {
+      crop: crops, cropGroup, groundMesh, wet, markers: globeMarkers, shadowColor: earth,
+      fit: [...round.fit, ...globeMarkers.map(marker => marker.point)], terraceAnchors,
+      bodyMesh: round.bodyMesh, globeCenter: round.globeCenter, normalAtWorld: round.normalAtWorld,
+    };
+  }
   const walkStudy = environmentBed ? { eye: .96, entranceLift: .13 }
     : bed.id === "rare" ? { eye: 1.08, entranceLift: 0 } : null;
   const walkView = bands.length ? terraceWalk(trailCoordinates, lawn, bands, markers, crops.picks, walkStudy) : {};
