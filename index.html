@@ -651,6 +651,18 @@
         height: clamp(18rem, 51svh, 34rem);
         background: url("./assets/arden-bed-landscape.svg") center / cover no-repeat #dce3b9;
       }
+      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-stage {
+        background-image: radial-gradient(ellipse at 50% 35%,
+          color-mix(in srgb, var(--garden-cream) 86%, transparent) 12%, transparent 76%),
+          url("./assets/arden-bed-landscape.svg");
+      }
+      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-stage::before {
+        content: "";
+        position: absolute;
+        inset: 84% 23% 1%;
+        background: radial-gradient(ellipse, #6b4a2f2e, transparent 72%);
+        pointer-events: none;
+      }
       @media (max-width: 500px) {
         .garden-bed-stage { height: clamp(16rem, 40svh, 25rem); }
       }
@@ -665,6 +677,7 @@
         cursor: grab;
       }
       .garden-bed-canvas:active { cursor: grabbing; }
+      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-canvas { position: relative; }
       .garden-bed-canvas[data-plant-hover]:not(:active) { cursor: pointer; }
       .garden-bed-canvas:focus-visible { outline: 2px solid var(--garden-ink); outline-offset: -4px; }
       .garden-bed-plant-label {
@@ -720,8 +733,36 @@
         border-block-start: 1px solid var(--garden-line);
       }
       .garden-bed-tools p { font-size: .82rem; }
-      .garden-bed-turns { display: flex; gap: .22rem; }
+      .garden-bed-key-hint { display: none; }
+      @media (min-width: 591px) {
+        .garden-bed-scene[data-camera-mode="overview"] .garden-bed-key-hint { display: inline; }
+      }
+      .garden-bed-turns { display: flex; flex-wrap: wrap; gap: .22rem; }
       .garden-bed-turns .garden-switch { min-width: 44px; padding-inline: .4rem; font-size: 1rem !important; }
+      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-tools { background: var(--garden-cream); }
+      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-walk-toggle {
+        background: var(--garden-deep);
+        border-color: var(--garden-deep);
+        color: var(--garden-cream);
+      }
+      .garden-bed-date-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .32rem .68rem;
+        padding: .48rem .65rem .55rem;
+        border-block-start: 1px solid var(--garden-line);
+        background: var(--garden-cream);
+      }
+      .garden-bed-date-heading { color: var(--garden-deep); font: 700 .8rem/1.25 var(--font-body); }
+      .garden-bed-date-entries { display: flex; flex: 1 1 17rem; flex-wrap: wrap; gap: .28rem; min-width: 0; }
+      .garden-bed-date-entries .garden-switch { padding-inline: .55rem; }
+      .garden-bed-date-entries .garden-switch[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .2em; }
+      @media (max-width: 590px) {
+        .garden-bed-scene[data-camera-mode="overview"] .garden-bed-tools { justify-content: flex-start; }
+        .garden-bed-scene[data-camera-mode="overview"] .garden-bed-walk-toggle { order: -1; }
+        .garden-bed-scene[data-camera-mode="overview"] .garden-bed-turns { flex-basis: 100%; }
+      }
       .garden-bed-walk-controls {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr) auto;
@@ -797,18 +838,9 @@
       @media (375px <= width <= 839px) and (min-height: 800px) {
         .garden-bed-scene[data-deadline-path] { overflow: visible; }
         .garden-bed-scene[data-deadline-path] .garden-bed-art { border-radius: 1rem 1rem 0 0; overflow: hidden; }
-        .garden-bed-scene[data-deadline-path] .garden-bed-inspector:has(.garden-bed-preview-grant:not([hidden])) {
-          position: sticky;
-          bottom: env(safe-area-inset-bottom, 0px);
-          z-index: 2;
-          box-shadow: 0 -5px 18px #2e3a451a;
-        }
-        .garden-bed-scene[data-camera-mode="walk"] .garden-bed-inspector:has(.garden-bed-preview-grant:not([hidden])) {
-          position: static;
-        }
       }
       @media (max-width: 363px) {
-        .garden-bed-tools p { display: none; }
+        .garden-bed-scene[data-camera-mode="walk"] .garden-bed-tools p { display: none; }
       }
       .garden-bed-plants {
         display: grid;
@@ -1214,7 +1246,7 @@
               <div class="garden-bed-stage">
                 <canvas class="garden-bed-canvas" id="garden-bed-canvas" tabindex="0"
                   aria-label="3D topic bed" aria-describedby="garden-bed-turn-help garden-bed-preview-help"></canvas>
-                <div class="garden-bed-deadline-signs" id="garden-bed-deadline-signs" aria-hidden="true">
+                <div class="garden-bed-deadline-signs" id="garden-bed-deadline-signs" aria-hidden="true" hidden>
                   <svg class="garden-bed-sign-leaders" id="garden-bed-sign-leaders"></svg>
                 </div>
                 <div class="garden-bed-plant-label" id="garden-bed-plant-label" data-pin aria-hidden="true" hidden></div>
@@ -1222,7 +1254,7 @@
                   type="button" hidden>Full bed</button>
               </div>
               <div class="garden-bed-tools">
-                <p id="garden-bed-turn-help">Drag to turn</p>
+                <p id="garden-bed-turn-help"><span id="garden-bed-drag-hint">Drag to turn.</span><span class="garden-bed-key-hint"> Arrow keys work too.</span></p>
                 <button class="garden-switch garden-bed-walk-toggle" id="garden-bed-walk-toggle" type="button"
                   aria-controls="garden-bed-walk-controls" aria-expanded="false" hidden>Walk the bed</button>
                 <div class="garden-bed-turns" id="garden-bed-orbit-controls" role="group" aria-label="Move around the bed">
@@ -1241,6 +1273,11 @@
                   <span id="garden-bed-walk-stop" role="status"></span>
                   <button class="garden-switch" id="garden-bed-walk-forward" type="button" aria-label="Next stop">Next</button>
                 </div>
+              </div>
+              <div class="garden-bed-date-strip" id="garden-bed-date-strip" role="group"
+                aria-labelledby="garden-bed-date-heading" hidden>
+                <span class="garden-bed-date-heading" id="garden-bed-date-heading">Deadline terraces</span>
+                <div class="garden-bed-date-entries" id="garden-bed-date-entries"></div>
               </div>
             </div>
             <aside class="garden-bed-inspector" aria-label="Grant preview">
@@ -2642,9 +2679,11 @@ function renderGardenField({ beds, layout, aspect }) {
           const topicList = byId("garden-topic-list");
           const bedScene = byId("garden-bed-scene");
           const bedCanvas = byId("garden-bed-canvas");
+          const bedDateStrip = byId("garden-bed-date-strip");
+          const bedDateEntries = byId("garden-bed-date-entries");
           const bedDeadlineSigns = byId("garden-bed-deadline-signs");
           const bedSignLeaders = byId("garden-bed-sign-leaders");
-          const bedTurnHelp = byId("garden-bed-turn-help");
+          const bedDragHint = byId("garden-bed-drag-hint");
           const bedWalkToggle = byId("garden-bed-walk-toggle");
           const bedFullView = byId("garden-bed-full-view");
           const bedWalkControls = byId("garden-bed-walk-controls");
@@ -3043,11 +3082,27 @@ function renderGardenField({ beds, layout, aspect }) {
             bedPlantLabel.style.setProperty("--plant-tag-y", y + "px");
           }
 
-          function prepareDeadlineSigns(path) {
+          function showOverviewTerrace(id) {
+            for (const button of bedDateEntries.children) {
+              button.setAttribute("aria-pressed", String(button.dataset.dateTerrace === id));
+            }
+          }
+
+          function prepareDeadlineNavigation(path) {
+            bedDateEntries.replaceChildren(...path.terraces.map(({ id, label }) => {
+              const button = document.createElement("button");
+              button.className = "garden-switch";
+              button.type = "button";
+              button.dataset.dateTerrace = id;
+              button.textContent = label;
+              button.setAttribute("aria-controls", bedCanvas.id);
+              button.setAttribute("aria-pressed", "false");
+              return button;
+            }));
             deadlineSigns.clear();
             const signs = [];
             const leaders = [];
-            if (path?.terraces.length) {
+            if (path.terraces.length) {
               for (const { id, label } of [...path.terraces, { id: "entrance", label: "Entrance" }]) {
                 const sign = document.createElement("span");
                 const leader = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -3110,7 +3165,7 @@ function renderGardenField({ beds, layout, aspect }) {
           }
 
           function placeDeadlineSigns(markers, crowns = []) {
-            if (!deadlineSigns.size) return;
+            if (bedDeadlineSigns.hidden || !deadlineSigns.size) return;
             const width = bedCanvas.clientWidth;
             const height = bedCanvas.clientHeight;
             if (!width || !height) return;
@@ -3183,6 +3238,8 @@ function renderGardenField({ beds, layout, aspect }) {
           function showBedWalk({ index, count, moving, label, canZoomOut, canZoomIn }) {
             const walking = index >= 0;
             bedScene.dataset.cameraMode = walking ? "walk" : "overview";
+            bedDateStrip.hidden = walking || !bedDateEntries.childElementCount;
+            bedDeadlineSigns.hidden = !walking;
             bedWalkToggle.hidden = !count || walking;
             bedFullView.hidden = !walking;
             bedWalkToggle.setAttribute("aria-expanded", String(walking));
@@ -3196,10 +3253,7 @@ function renderGardenField({ beds, layout, aspect }) {
             bedWalkForward.disabled = index >= count - 1;
             bedWalkBack.setAttribute("aria-disabled", String(moving || bedWalkBack.disabled));
             bedWalkForward.setAttribute("aria-disabled", String(moving || bedWalkForward.disabled));
-            const firstTerrace = currentBed?.deadlinePath.terraces[0];
-            const hasDates = firstTerrace && firstTerrace.id !== "rolling" && firstTerrace.id !== "unstated";
-            bedTurnHelp.textContent = walking ? "Drag to look around." :
-              count || !hasDates ? "Drag to turn." : "Drag to turn. Earliest deadlines by the entrance.";
+            bedDragHint.textContent = walking ? "Drag to look around." : "Drag to turn.";
           }
 
           async function loadBedScene() {
@@ -3210,6 +3264,7 @@ function renderGardenField({ beds, layout, aspect }) {
                 canvas: bedCanvas, paint: gardenPaint,
                 onAnchor: placeBedPlantLabel,
                 onTerraces: placeDeadlineSigns,
+                onOverviewTerrace: showOverviewTerrace,
                 onWalk: showBedWalk,
                 onHover: id => {
                   bedCanvas.toggleAttribute("data-plant-hover", Boolean(id));
@@ -3240,7 +3295,7 @@ function renderGardenField({ beds, layout, aspect }) {
             const focusedFlatPlant = plantGrid.contains(document.activeElement);
             if (plantedBed && bed3d && bed3dTopic !== currentBed) {
               try {
-                prepareDeadlineSigns(currentBed.deadlinePath);
+                prepareDeadlineNavigation(currentBed.deadlinePath);
                 bed3d.setBed(currentBed);
                 bed3dTopic = currentBed;
                 bedCanvas.setAttribute("aria-label", currentBed.topic + " 3D bed");
@@ -3452,6 +3507,10 @@ function renderGardenField({ beds, layout, aspect }) {
           bedScene.querySelectorAll("[data-bed-turn]").forEach(button => button.addEventListener("click", () => {
             moveAroundBed(button.dataset.bedTurn);
           }));
+          bedDateEntries.addEventListener("click", event => {
+            const button = event.target.closest("[data-date-terrace]");
+            if (button && !bedDateStrip.hidden && !bedScene.hidden) bed3d?.focusTerrace(button.dataset.dateTerrace);
+          });
           bedWalkToggle.addEventListener("click", () => {
             bed3d?.setWalk(true);
             if (!bedFullView.hidden) bedFullView.focus({ preventScroll: true });

@@ -3,8 +3,9 @@ import { createBedSway } from "./garden-bed-sway.js";
 import { createDeadlineTerrace } from "./garden-3d-deadline-terrace.js";
 
 const up = new THREE.Vector3(0, 1, 0);
-const defaultPose = { yaw: .22, pitch: .66, zoom: 1 };
-const rarePose = { yaw: .33, pitch: .54, zoom: 1 };
+const defaultPose = { yaw: .26, pitch: .66, zoom: 1 };
+const overviewTilt = [.23, 1.40];
+const overviewTurnDuration = 440;
 const { clamp, lerp } = THREE.MathUtils;
 const gestureThreshold = 6;
 const walkZoomLevels = [.65, .8, 1, 1.22, 1.45];
@@ -25,7 +26,7 @@ function loop(width, depth, roundness, elevation, waviness, phase) {
   });
 }
 
-function createSurface() {
+function createSurface(coverRings = [.19, .38, .56, .74, .89]) {
   const vertices = [];
   const colors = [];
   function triangle(a, b, c, color) {
@@ -53,7 +54,7 @@ function createSurface() {
   }
   function cover(edge, elevation, tint, [originX, originZ] = [0, 0]) {
     const center = new THREE.Vector3(originX, elevation(originX, originZ), originZ);
-    const rings = [.19, .38, .56, .74, .89].map(fraction => edge.map(point => {
+    const rings = coverRings.map(fraction => edge.map(point => {
       const x = originX + (point.x - originX) * fraction;
       const z = originZ + (point.z - originZ) * fraction;
       return new THREE.Vector3(x, elevation(x, z), z);
@@ -129,7 +130,8 @@ function groundShadow(edge, tint) {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
 }
 
-function finishBed(bed, plotGroup, { crop, cropGroup, groundMesh, fit, wet, shadowColor, markers, walkStops, walkTrail }) {
+function finishBed(bed, plotGroup, { crop, cropGroup, groundMesh, fit, wet, shadowColor, markers,
+  walkStops, walkTrail, bodyMesh, globeCenter, normalAtWorld, terraceAnchors }) {
   const { picks } = crop;
   const pickMeshes = cropGroup.children;
   const sway = createBedSway(THREE, picks, pickMeshes, bed.slots);
@@ -141,31 +143,39 @@ function finishBed(bed, plotGroup, { crop, cropGroup, groundMesh, fit, wet, shad
     new THREE.MeshBasicMaterial({ color: shadowColor, vertexColors: true, transparent: true, depthWrite: false }), picks.length);
   const position = new THREE.Vector3();
   const size = new THREE.Vector3();
-  const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  const normal = new THREE.Vector3(0, 0, 1);
+  const surfaceNormal = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
   const matrix = new THREE.Matrix4();
   picks.forEach((pick, index) => {
     const extent = Math.min(.74, .15 + pick.width * .44);
-    position.copy(pick.position).y += .006;
+    if (normalAtWorld) normalAtWorld(pick.position, surfaceNormal);
+    else surfaceNormal.copy(up);
+    position.copy(pick.position).addScaledVector(surfaceNormal, .006);
+    rotation.setFromUnitVectors(normal, surfaceNormal);
     size.set(extent, extent * .64, 1);
-    shadows.setMatrixAt(index, matrix.compose(position, flat, size));
+    shadows.setMatrixAt(index, matrix.compose(position, rotation, size));
   });
   shadows.instanceMatrix.needsUpdate = true;
   shadows.computeBoundingSphere();
   plotGroup.add(shadows);
 
   const byId = new Map(picks.map(pick => [pick.id, pick]));
-  // Frame the flowers and their path markers in the small Rare disease bed.
-  const framing = bed.id === "rare" ? markers.map(marker => marker.point) : fit;
-  for (const pick of picks) {
-    if (bed.id === "rare") framing.push(pick.position);
-    const top = pick.position.clone().addScaledVector(pick.axis || up, pick.height);
-    const extent = pick.width / 2 + sway.reach(pick);
-    for (const side of [-1, 1]) {
-      framing.push(top.clone().add(new THREE.Vector3(side * extent, 0, side * extent)));
-      framing.push(top.clone().add(new THREE.Vector3(side * extent, 0, -side * extent)));
+  let framing;
+  if (globeCenter) {
+    framing = [...fit];
+    for (const pick of picks) {
+      const top = pick.position.clone().addScaledVector(pick.axis || up, pick.height);
+      const extent = pick.width / 2 + sway.reach(pick);
+      for (const side of [-1, 1]) {
+        framing.push(top.clone().add(new THREE.Vector3(side * extent, 0, side * extent)));
+        framing.push(top.clone().add(new THREE.Vector3(side * extent, 0, -side * extent)));
+      }
     }
   }
-  return { crop, picks, byId, pickMeshes, groundMesh, fit: framing, wet, markers, sway, walkStops, walkTrail };
+  const groundMeshes = bodyMesh ? [groundMesh, bodyMesh] : [groundMesh];
+  return { plotGroup, crop, picks, byId, pickMeshes, groundMeshes, bodyMesh, fit: framing, globeCenter,
+    wet, markers, terraceAnchors, sway, walkStops, walkTrail };
 }
 
 function disposeGroup(group) {
@@ -186,6 +196,7 @@ export function createGardenBed3D({
   onHover = () => {},
   onSelect = () => {},
   onWalk = () => {},
+  onOverviewTerrace = () => {},
   onUnavailable = () => {},
 }) {
   const touch = matchMedia("(pointer: coarse)");
@@ -216,7 +227,6 @@ export function createGardenBed3D({
   const cool = new THREE.Color(paint.crayonBlue || "#8BB4CF").lerp(new THREE.Color("#F2F4F2"), .75);
   const ring = new THREE.Mesh(new THREE.RingGeometry(.83, 1, 32),
     new THREE.MeshBasicMaterial({ color: paint.cream || "#F7F1E3", depthWrite: false }));
-  ring.rotation.x = -Math.PI / 2;
   ring.visible = false;
   scene.add(ring);
 
@@ -228,11 +238,15 @@ export function createGardenBed3D({
   const screen = new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+  const ringNormal = new THREE.Vector3(0, 0, 1);
+  const crownPoint = new THREE.Vector3();
   const walkAim = new THREE.Vector3();
   const walkLook = new THREE.Spherical();
   const turnMatrix = new THREE.Matrix4();
   let bed;
   let group;
+  let overview;
+  let walk;
   let layout;
   let selectedPlant = null;
   let weather = { funding: true, research: true };
@@ -258,6 +272,8 @@ export function createGardenBed3D({
   let walkTravel = null;
   let walkZoom = defaultWalkZoom;
   let walkLens = null;
+  let orbitTurn = null;
+  let activeTerrace = null;
   let lastWalkAt = null;
 
   function reportUnavailable(error) {
@@ -296,10 +312,11 @@ export function createGardenBed3D({
       unitsPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (height * camera.zoom);
       return;
     }
+    const center = layout.globeCenter;
     const distance = 38;
     const horizontal = distance * Math.cos(pose.pitch);
-    camera.position.set(horizontal * Math.sin(pose.yaw), distance * Math.sin(pose.pitch), horizontal * Math.cos(pose.yaw));
-    camera.lookAt(0, .53, 0);
+    camera.position.set(horizontal * Math.sin(pose.yaw), distance * Math.sin(pose.pitch), horizontal * Math.cos(pose.yaw)).add(center);
+    camera.lookAt(center);
     camera.updateMatrixWorld();
     let minX = Infinity;
     let maxX = -Infinity;
@@ -313,7 +330,7 @@ export function createGardenBed3D({
       maxY = Math.max(maxY, view.y);
     }
     const aspect = width / height;
-    const halfHeight = Math.max((maxY - minY) / 2, (maxX - minX) / (2 * aspect)) * 1.075 / pose.zoom;
+    const halfHeight = Math.max((maxY - minY) / 2, (maxX - minX) / (2 * aspect)) * 1.065 / pose.zoom;
     const middleX = (minX + maxX) / 2;
     const middleY = (minY + maxY) / 2;
     const halfWidth = halfHeight * aspect;
@@ -343,12 +360,42 @@ export function createGardenBed3D({
     return Math.max(walkCamera.near, depth) * unitsPerPixel;
   }
 
+  function selectPlant(id) {
+    const selected = layout?.byId.get(id) ?? null;
+    if (selectedPlant === selected) return false;
+    selectedPlant = selected;
+    ring.visible = Boolean(selected);
+    if (selected) {
+      const normal = selected.axis || up;
+      ring.position.copy(selected.position).addScaledVector(normal, .047);
+      ring.quaternion.setFromUnitVectors(ringNormal, normal);
+      ring.scale.setScalar(clamp(selected.width * .56, .19, .74));
+    } else onAnchor(null);
+    return true;
+  }
+
+  function activateLayout(next) {
+    const id = selectedPlant?.id;
+    if (layout) layout.plotGroup.visible = false;
+    layout = next;
+    layout.plotGroup.visible = true;
+    selectPlant(id);
+    layout.crop.setMinimumScore(minimum);
+    layout.wet.visible = Boolean(weather.funding);
+  }
+
   function showWalkState() {
-    const count = layout?.walkStops?.length || 0;
+    const count = walk?.walkStops?.length || bed?.deadlinePath.terraces.length || 0;
     onWalk({
       index: walkStop, count, moving: Boolean(walkTravel), label: layout?.walkStops?.[walkStop]?.label || "",
       canZoomOut: walkZoom > 0, canZoomIn: walkZoom < walkZoomLevels.length - 1,
     });
+  }
+
+  function markTerrace(id) {
+    if (activeTerrace === id) return;
+    activeTerrace = id;
+    onOverviewTerrace(id);
   }
 
   function resetWalkLens() {
@@ -358,8 +405,24 @@ export function createGardenBed3D({
   }
 
   function setWalk(enabled) {
-    if (!layout?.walkStops?.length || enabled === (walkStop >= 0)) return;
+    if (!bed?.deadlinePath.terraces.length || enabled === (walkStop >= 0)) return;
+    if (enabled && !walk) {
+      const plotGroup = new THREE.Group();
+      try {
+        const terrain = createDeadlineTerrace(bed, plotGroup, paint, { createSurface, loop, addTrail, groundShadow });
+        walk = finishBed(bed, plotGroup, terrain);
+        group.add(plotGroup);
+        scene.updateMatrixWorld(true);
+      } catch (error) {
+        disposeGroup(plotGroup);
+        reportUnavailable(error);
+        return;
+      }
+    }
+    if (orbitTurn) markTerrace(null);
+    orbitTurn = null;
     walkStop = enabled ? 0 : -1;
+    activateLayout(enabled ? walk : overview);
     walkTravel = null;
     resetWalkLens();
     lastWalkAt = null;
@@ -397,7 +460,7 @@ export function createGardenBed3D({
   }
 
   function canPick() {
-    return visible && !walkTravel && !walkLens && framedWalkStop === walkStop;
+    return visible && !walkTravel && !walkLens && !orbitTurn && framedWalkStop === walkStop;
   }
 
   function rayPick({ clientX, clientY, pointerType }) {
@@ -410,7 +473,7 @@ export function createGardenBed3D({
     pointer.set(2 * x - 1, 1 - 2 * y);
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects(layout.pickMeshes, false)[0];
-    const surface = raycaster.intersectObject(layout.groundMesh, false)[0];
+    const surface = raycaster.intersectObjects(layout.groundMeshes, false)[0];
     if (hit && (!surface || hit.distance < surface.distance)) return hit.object.userData.recordIds[hit.instanceId];
 
     // A narrow stem remains tappable without making adjacent bare soil select a grant.
@@ -432,6 +495,15 @@ export function createGardenBed3D({
     return closest;
   }
 
+  function crownVisible(point, projection) {
+    if (!projection.inDepth || projection.x < 0 || projection.x > width || projection.y < 0 || projection.y > height) return false;
+    if (!layout.bodyMesh) return true;
+    pointer.set(projection.x / width * 2 - 1, 1 - projection.y / height * 2);
+    raycaster.setFromCamera(pointer, camera);
+    const surface = raycaster.intersectObjects(layout.groundMeshes, false)[0];
+    return !surface || surface.distance >= raycaster.ray.origin.distanceTo(point);
+  }
+
   function draw(now) {
     frame = 0;
     if (!visible || !layout || unavailable || disposed || document.hidden) return;
@@ -450,9 +522,9 @@ export function createGardenBed3D({
       renderer.setSize(w, h, false);
       dirty = true;
     }
-    const sceneChanged = dirty || Boolean(walkTravel || walkLens);
+    const sceneChanged = dirty || Boolean(walkTravel || walkLens || orbitTurn);
     dirty = false;
-    if (walkTravel || walkLens) {
+    if (walkTravel || walkLens || orbitTurn) {
       const delta = lastWalkAt === null ? 0 : Math.min(now - lastWalkAt, 100);
       lastWalkAt = now;
       if (walkTravel) {
@@ -467,6 +539,14 @@ export function createGardenBed3D({
         const t = reducedMotion.matches ? 1 : Math.min(walkLens.elapsed / walkZoomDuration, 1);
         walkCamera.zoom = lerp(walkLens.from, walkZoomLevels[walkZoom], t * t * (3 - 2 * t));
         if (t === 1) walkLens = null;
+      }
+      if (orbitTurn) {
+        orbitTurn.elapsed += delta;
+        const t = reducedMotion.matches ? 1 : Math.min(orbitTurn.elapsed / overviewTurnDuration, 1);
+        const ease = t * t * (3 - 2 * t);
+        pose.yaw = lerp(orbitTurn.yaw, orbitTurn.targetYaw, ease);
+        pose.pitch = lerp(orbitTurn.pitch, defaultPose.pitch, ease);
+        if (t === 1) orbitTurn = null;
       }
     }
     if (sceneChanged) frameCamera();
@@ -491,12 +571,12 @@ export function createGardenBed3D({
         yaw: pose.yaw.toFixed(4), pitch: pose.pitch.toFixed(4), zoom: pose.zoom.toFixed(4),
         cameraMode: walkStop < 0 ? "overview" : "walk", walkStop: String(walkStop), walkMoving: String(Boolean(walkTravel)),
         walkZoom: walkCamera.zoom.toFixed(3), walkZooming: String(Boolean(walkLens)),
+        orbitTurning: String(Boolean(orbitTurn)),
         triangles: String(renderer.info.render.triangles), drawCalls: String(renderer.info.render.calls),
       });
-      if (walkTravel || walkLens) onTerraces([]);
+      if (walkStop < 0 || walkTravel || walkLens) onTerraces([]);
       else {
-        const marked = walkStop < 0 ? layout.markers :
-          layout.markers.filter(marker => marker.id === layout.walkStops[walkStop].markerId);
+        const marked = layout.markers.filter(marker => marker.id === layout.walkStops[walkStop].markerId);
         const signs = marked.map(({ id, point }) => ({ id, ...project(point) })).filter(point => point.inDepth);
         // Give the date signs room for the whole sway at the plant's own depth.
         const crowns = layout.picks.map(pick => {
@@ -507,8 +587,8 @@ export function createGardenBed3D({
       }
     }
     if (sceneChanged || swaying && selectedPlant) {
-      const tip = !walkTravel && selectedPlant && project(layout.sway.point(selectedPlant, 1, view));
-      onAnchor(tip?.inDepth && tip.x >= 0 && tip.x <= width && tip.y >= 0 && tip.y <= height
+      const tip = !walkTravel && !orbitTurn && selectedPlant && project(layout.sway.point(selectedPlant, 1, crownPoint));
+      onAnchor(tip && crownVisible(crownPoint, tip)
         ? { ...tip, id: selectedPlant.id } : null);
     }
     if (pendingHover) {
@@ -516,7 +596,7 @@ export function createGardenBed3D({
       pendingHover = undefined;
       hover(rayPick(event));
     }
-    if (swaying || walkTravel || walkLens) requestFrame(false);
+    if (swaying || walkTravel || walkLens || orbitTurn) requestFrame(false);
   }
 
   function rotate({ yaw = 0, pitch = 0 } = {}) {
@@ -525,9 +605,32 @@ export function createGardenBed3D({
       walkYaw = clamp(walkYaw - yaw, -.85, .85);
       walkPitch = clamp(walkPitch - pitch, -.32, .32);
     } else {
+      orbitTurn = null;
+      markTerrace(null);
       pose.yaw = Math.atan2(Math.sin(pose.yaw + yaw), Math.cos(pose.yaw + yaw));
-      pose.pitch = clamp(pose.pitch + pitch, .39, 1.23);
+      pose.pitch = clamp(pose.pitch + pitch, ...overviewTilt);
     }
+    requestFrame();
+  }
+
+  function focusTerrace(id) {
+    if (walkStop >= 0) return;
+    const anchor = overview?.terraceAnchors?.find(terrace => terrace.id === id);
+    if (!anchor) return;
+    const turn = Math.atan2(anchor.point.x - overview.globeCenter.x, anchor.point.z - overview.globeCenter.z) - pose.yaw;
+    const yaw = pose.yaw + Math.atan2(Math.sin(turn), Math.cos(turn));
+    if (reducedMotion.matches || !visible) {
+      pose.yaw = yaw;
+      pose.pitch = defaultPose.pitch;
+      orbitTurn = null;
+    } else {
+      orbitTurn = { yaw: pose.yaw, pitch: pose.pitch, targetYaw: yaw, elapsed: 0 };
+      lastWalkAt = null;
+    }
+    gesture = undefined;
+    pendingHover = undefined;
+    hover(null);
+    markTerrace(id);
     requestFrame();
   }
 
@@ -545,7 +648,7 @@ export function createGardenBed3D({
     const nextGroup = new THREE.Group();
     let nextLayout;
     try {
-      const terrain = createDeadlineTerrace(next, nextGroup, paint, { createSurface, loop, addTrail, groundShadow });
+      const terrain = createDeadlineTerrace(next, nextGroup, paint, { createSurface, loop, addTrail, groundShadow, globe: true });
       nextLayout = finishBed(next, nextGroup, terrain);
     } catch (error) {
       disposeGroup(nextGroup);
@@ -556,8 +659,13 @@ export function createGardenBed3D({
       disposeGroup(group);
     }
     bed = next;
-    group = nextGroup;
-    layout = nextLayout;
+    group = new THREE.Group();
+    group.add(nextGroup);
+    overview = nextLayout;
+    walk = null;
+    layout = null;
+    selectedPlant = null;
+    activateLayout(overview);
     scene.add(group);
     scene.updateMatrixWorld(true);
     pendingHover = undefined;
@@ -567,21 +675,21 @@ export function createGardenBed3D({
     walkStop = -1;
     framedWalkStop = null;
     walkTravel = null;
+    orbitTurn = null;
     resetWalkLens();
     lastWalkAt = null;
     showWalkState();
+    markTerrace(null);
     hover(null);
-    selectedPlant = null;
     onAnchor(null);
     onTerraces([]);
     ring.visible = false;
-    Object.assign(pose, bed.id === "rare" ? rarePose : defaultPose);
-    layout.crop.setMinimumScore(minimum);
+    Object.assign(pose, defaultPose);
     setWeather(weather);
   }
 
   listen(canvas, "pointerdown", event => {
-    if (!canPick() || !event.isPrimary || event.button !== 0) return;
+    if (!visible || walkTravel || walkLens || framedWalkStop !== walkStop || !event.isPrimary || event.button !== 0) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, moved: false };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -662,19 +770,10 @@ export function createGardenBed3D({
       requestFrame();
     },
     setSelection(id) {
-      const selected = layout?.byId.get(id) ?? null;
-      if (selectedPlant === selected) return;
-      selectedPlant = selected;
-      ring.visible = Boolean(selectedPlant);
-      if (selectedPlant) {
-        ring.position.copy(selectedPlant.position).y += .047;
-        ring.scale.setScalar(clamp(selectedPlant.width * .56, .19, .74));
-      } else {
-        onAnchor(null);
-      }
-      requestFrame();
+      if (selectPlant(id)) requestFrame();
     },
     rotate,
+    focusTerrace,
     setWalk,
     stepWalk,
     zoom(factor) {
@@ -705,15 +804,20 @@ export function createGardenBed3D({
         resetWalkLens();
         showWalkState();
       }
-      else Object.assign(pose, bed?.id === "rare" ? rarePose : defaultPose);
+      else {
+        orbitTurn = null;
+        Object.assign(pose, defaultPose);
+        markTerrace(null);
+      }
       requestFrame();
     },
     getProjectedPlants() {
       if (!layout || !width || !height) return [];
-      return layout.picks.map(pick => ({
-        id: pick.id,
-        ...project(layout.sway.point(pick, .64, view)),
-      }));
+      return layout.picks.map(pick => {
+        const point = layout.sway.point(pick, .64, crownPoint);
+        const projection = project(point);
+        return { id: pick.id, ...projection, visible: crownVisible(point, projection) };
+      });
     },
     dispose() {
       if (disposed) return;

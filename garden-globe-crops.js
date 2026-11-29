@@ -516,7 +516,7 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
       const relativeHeight = slot.elephant ? 1.46 + (neutral ? 0 : .14 * score / 100)
         : (named?.scale ?? originalHeights[slot.crop] ?? 1) * (neutral ? .77 : .67 + .41 * score / 100);
       const closeupHeight = kind === "elephant" ? 1.19 : kind === "corn" ? 1.05 : 1.10;
-      const size = baseSize * relativeHeight * (detailedBed ? closeupHeight : 1) * bedPlantScale;
+      const size = baseSize * relativeHeight * (detailedBed ? closeupHeight : 1) * bedPlantScale * (plot.cropScale ?? 1);
       let breadth = 1;
       let profile = 1;
       let axis;
