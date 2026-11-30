@@ -1,11 +1,15 @@
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 import { createBedSway } from "./garden-bed-sway.js";
 import { createDeadlineTerrace } from "./garden-3d-deadline-terrace.js";
+import { frameGardenTerrace, hasTerracePreview } from "./garden-terrace-camera.js";
 
 const up = new THREE.Vector3(0, 1, 0);
 const defaultPose = { yaw: .26, pitch: .66, zoom: 1 };
 const overviewTilt = [.23, 1.40];
 const overviewTurnDuration = 440;
+const terraceTurnDuration = 580;
+const terracePitch = .74;
+const shadowOpacity = .62 / .80;
 const { clamp, lerp } = THREE.MathUtils;
 const gestureThreshold = 6;
 const walkZoomLevels = [.65, .8, 1, 1.22, 1.45];
@@ -137,10 +141,11 @@ function finishBed(bed, plotGroup, { crop, cropGroup, groundMesh, fit, wet, shad
   const sway = createBedSway(THREE, picks, pickMeshes, bed.slots);
   const shadowDisc = new THREE.CircleGeometry(1, 14);
   const shadowColors = new Float32Array(shadowDisc.attributes.position.count * 4).fill(1);
-  for (let index = 3; index < shadowColors.length; index += 4) shadowColors[index] = index === 3 ? .62 : 0;
+  for (let index = 3; index < shadowColors.length; index += 4) shadowColors[index] = index === 3 ? .80 : 0;
   shadowDisc.setAttribute("color", new THREE.BufferAttribute(shadowColors, 4));
   const shadows = new THREE.InstancedMesh(shadowDisc,
-    new THREE.MeshBasicMaterial({ color: shadowColor, vertexColors: true, transparent: true, depthWrite: false }), picks.length);
+    new THREE.MeshBasicMaterial({ color: shadowColor, vertexColors: true, transparent: true,
+      opacity: shadowOpacity, depthWrite: false }), picks.length);
   const position = new THREE.Vector3();
   const size = new THREE.Vector3();
   const normal = new THREE.Vector3(0, 0, 1);
@@ -175,7 +180,7 @@ function finishBed(bed, plotGroup, { crop, cropGroup, groundMesh, fit, wet, shad
   }
   const groundMeshes = bodyMesh ? [groundMesh, bodyMesh] : [groundMesh];
   return { plotGroup, crop, picks, byId, pickMeshes, groundMeshes, bodyMesh, fit: framing, globeCenter,
-    wet, markers, terraceAnchors, sway, walkStops, walkTrail };
+    wet, markers, terraceAnchors, sway, shadows, walkStops, walkTrail };
 }
 
 function disposeGroup(group) {
@@ -225,6 +230,7 @@ export function createGardenBed3D({
   scene.add(ambient, sun, fill, rim);
   const warm = new THREE.Color(paint.light || "#F2C14E").lerp(new THREE.Color("#FFF0D8"), .75);
   const cool = new THREE.Color(paint.crayonBlue || "#8BB4CF").lerp(new THREE.Color("#F2F4F2"), .75);
+  const rimTint = rim.color.clone();
   const ring = new THREE.Mesh(new THREE.RingGeometry(.83, 1, 32),
     new THREE.MeshBasicMaterial({ color: paint.cream || "#F7F1E3", depthWrite: false }));
   ring.visible = false;
@@ -274,6 +280,9 @@ export function createGardenBed3D({
   let walkLens = null;
   let orbitTurn = null;
   let activeTerrace = null;
+  let overviewReturnPose = null;
+  let terraceSubjects = new Map();
+  let terraceBlend = new Map();
   let lastWalkAt = null;
 
   function reportUnavailable(error) {
@@ -330,9 +339,23 @@ export function createGardenBed3D({
       maxY = Math.max(maxY, view.y);
     }
     const aspect = width / height;
-    const halfHeight = Math.max((maxY - minY) / 2, (maxX - minX) / (2 * aspect)) * 1.065 / pose.zoom;
-    const middleX = (minX + maxX) / 2;
-    const middleY = (minY + maxY) / 2;
+    const overviewHalfHeight = Math.max((maxY - minY) / 2, (maxX - minX) / (2 * aspect)) * 1.065;
+    const overviewX = (minX + maxX) / 2;
+    const overviewY = (minY + maxY) / 2;
+    let halfHeight = overviewHalfHeight;
+    let middleX = overviewX;
+    let middleY = overviewY;
+    // Blend projection bounds as well as the turn, so the view moves into the chosen crops.
+    for (const [id, weight] of terraceBlend) {
+      const { picks, anchor } = terraceSubjects.get(id);
+      const framing = frameGardenTerrace({ bedId: bed.id, picks, anchor, contextPicks: layout.picks, viewMatrix: camera.matrixWorldInverse,
+        aspect, overviewHalfHeight });
+      if (!framing) continue;
+      halfHeight += weight * (framing.halfHeight - overviewHalfHeight);
+      middleX += weight * (framing.middleX - overviewX);
+      middleY += weight * (framing.middleY - overviewY);
+    }
+    halfHeight /= pose.zoom;
     const halfWidth = halfHeight * aspect;
     camera.left = middleX - halfWidth;
     camera.right = middleX + halfWidth;
@@ -395,7 +418,7 @@ export function createGardenBed3D({
   function markTerrace(id) {
     if (activeTerrace === id) return;
     activeTerrace = id;
-    onOverviewTerrace(id);
+    onOverviewTerrace(id, Boolean(overviewReturnPose && id));
   }
 
   function resetWalkLens() {
@@ -419,9 +442,12 @@ export function createGardenBed3D({
         return;
       }
     }
-    if (orbitTurn) markTerrace(null);
+    const startAt = enabled && overviewReturnPose
+      ? walk.walkStops.findIndex(stop => stop.markerId === activeTerrace) : -1;
+    settleOverviewReturn();
+    if (orbitTurn && !overviewReturnPose) markTerrace(null);
     orbitTurn = null;
-    walkStop = enabled ? 0 : -1;
+    walkStop = enabled ? Math.max(0, startAt) : -1;
     activateLayout(enabled ? walk : overview);
     walkTravel = null;
     resetWalkLens();
@@ -542,14 +568,15 @@ export function createGardenBed3D({
       }
       if (orbitTurn) {
         orbitTurn.elapsed += delta;
-        const t = reducedMotion.matches ? 1 : Math.min(orbitTurn.elapsed / overviewTurnDuration, 1);
-        const ease = t * t * (3 - 2 * t);
-        pose.yaw = lerp(orbitTurn.yaw, orbitTurn.targetYaw, ease);
-        pose.pitch = lerp(orbitTurn.pitch, defaultPose.pitch, ease);
-        if (t === 1) orbitTurn = null;
+        advanceOrbit(reducedMotion.matches ? 1 : Math.min(orbitTurn.elapsed / orbitTurn.duration, 1));
       }
     }
-    if (sceneChanged) frameCamera();
+    if (sceneChanged) {
+      frameCamera();
+      const depth = walkStop >= 0 ? (overviewReturnPose ? .70 : 0)
+        : [...terraceBlend.values()].reduce((total, weight) => total + weight, 0);
+      applyDepthLighting(depth);
+    }
     const swaying = !reducedMotion.matches;
     if (swaying) {
       if (lastSwayAt !== null) swayElapsed += Math.min(now - lastSwayAt, 100) / 1000;
@@ -572,6 +599,7 @@ export function createGardenBed3D({
         cameraMode: walkStop < 0 ? "overview" : "walk", walkStop: String(walkStop), walkMoving: String(Boolean(walkTravel)),
         walkZoom: walkCamera.zoom.toFixed(3), walkZooming: String(Boolean(walkLens)),
         orbitTurning: String(Boolean(orbitTurn)),
+        terraceFocus: overviewReturnPose ? activeTerrace : "",
         triangles: String(renderer.info.render.triangles), drawCalls: String(renderer.info.render.calls),
       });
       if (walkStop < 0 || walkTravel || walkLens) onTerraces([]);
@@ -605,11 +633,50 @@ export function createGardenBed3D({
       walkYaw = clamp(walkYaw - yaw, -.85, .85);
       walkPitch = clamp(walkPitch - pitch, -.32, .32);
     } else {
+      if (overviewReturnPose) {
+        const centerYaw = terraceYaw(terraceSubjects.get(activeTerrace).anchor);
+        pose.yaw = centerYaw + clamp(wrapAngle(pose.yaw + yaw - centerYaw), -.62, .62);
+        pose.pitch = clamp(pose.pitch + pitch, .54, 1.32);
+        if (orbitTurn) terraceBlend = new Map([[activeTerrace, 1]]);
+      } else {
+        if (terraceBlend.size) terraceBlend = new Map();
+        markTerrace(null);
+        pose.yaw = wrapAngle(pose.yaw + yaw);
+        pose.pitch = clamp(pose.pitch + pitch, ...overviewTilt);
+      }
       orbitTurn = null;
-      markTerrace(null);
-      pose.yaw = Math.atan2(Math.sin(pose.yaw + yaw), Math.cos(pose.yaw + yaw));
-      pose.pitch = clamp(pose.pitch + pitch, ...overviewTilt);
     }
+    requestFrame();
+  }
+
+  const wrapAngle = radians => Math.atan2(Math.sin(radians), Math.cos(radians));
+  const terraceYaw = anchor => Math.atan2(anchor.x - overview.globeCenter.x, anchor.z - overview.globeCenter.z);
+
+  function advanceOrbit(t) {
+    const { from, to, fromBlend, id, yawDelta } = orbitTurn;
+    if (t === 1) {
+      Object.assign(pose, to);
+      terraceBlend = id ? new Map([[id, 1]]) : new Map();
+      orbitTurn = null;
+      return;
+    }
+    const ease = t * t * (3 - 2 * t);
+    pose.yaw = from.yaw + yawDelta * ease;
+    pose.pitch = lerp(from.pitch, to.pitch, ease);
+    pose.zoom = lerp(from.zoom, to.zoom, ease);
+    terraceBlend = new Map([...fromBlend].map(([key, weight]) => [key, weight * (1 - ease)]));
+    if (id) terraceBlend.set(id, (terraceBlend.get(id) || 0) + ease);
+  }
+
+  function settleOverviewReturn() {
+    if (orbitTurn && !activeTerrace && !overviewReturnPose) advanceOrbit(1);
+  }
+
+  function turnOverview(to, id, duration) {
+    orbitTurn = { from: { ...pose }, to, fromBlend: terraceBlend, id,
+      yawDelta: wrapAngle(to.yaw - pose.yaw), elapsed: 0, duration };
+    lastWalkAt = null;
+    if (reducedMotion.matches || !visible || !duration) advanceOrbit(1);
     requestFrame();
   }
 
@@ -617,21 +684,36 @@ export function createGardenBed3D({
     if (walkStop >= 0) return;
     const anchor = overview?.terraceAnchors?.find(terrace => terrace.id === id);
     if (!anchor) return;
-    const turn = Math.atan2(anchor.point.x - overview.globeCenter.x, anchor.point.z - overview.globeCenter.z) - pose.yaw;
-    const yaw = pose.yaw + Math.atan2(Math.sin(turn), Math.cos(turn));
-    if (reducedMotion.matches || !visible) {
-      pose.yaw = yaw;
-      pose.pitch = defaultPose.pitch;
-      orbitTurn = null;
-    } else {
-      orbitTurn = { yaw: pose.yaw, pitch: pose.pitch, targetYaw: yaw, elapsed: 0 };
-      lastWalkAt = null;
+    const close = terraceSubjects.has(id);
+    if (close && !overviewReturnPose) {
+      const leavingTerrace = !activeTerrace && terraceBlend.size && orbitTurn;
+      overviewReturnPose = { ...(leavingTerrace ? orbitTurn.to : pose) };
     }
+    const turn = terraceYaw(anchor.point);
+    const yaw = close ? turn : pose.yaw + wrapAngle(turn - pose.yaw);
     gesture = undefined;
     pendingHover = undefined;
     hover(null);
     markTerrace(id);
-    requestFrame();
+    turnOverview({ yaw, pitch: close ? terracePitch : defaultPose.pitch, zoom: close ? 1 : pose.zoom },
+      close ? id : null, close ? terraceTurnDuration : overviewTurnDuration);
+  }
+
+  function returnToFullBed() {
+    const walking = walkStop >= 0;
+    if (overviewReturnPose) {
+      const previous = overviewReturnPose;
+      overviewReturnPose = null;
+      markTerrace(null);
+      turnOverview(previous, null, walking ? 0 : terraceTurnDuration);
+    }
+    if (walking) setWalk(false);
+  }
+
+  function applyDepthLighting(depth) {
+    rim.color.copy(rimTint).lerp(weather.research ? warm : cool, depth * .63);
+    rim.intensity = weather.research ? .52 + depth * .33 : .34 + depth * .13;
+    layout.shadows.material.opacity = lerp(shadowOpacity, .96, depth);
   }
 
   function setWeather(next) {
@@ -639,7 +721,6 @@ export function createGardenBed3D({
     if (layout) layout.wet.visible = Boolean(weather.funding);
     sun.color.copy(weather.research ? warm : cool);
     sun.intensity = weather.research ? 1.58 : 1.10;
-    rim.intensity = weather.research ? .52 : .34;
     requestFrame();
   }
 
@@ -662,6 +743,14 @@ export function createGardenBed3D({
     group = new THREE.Group();
     group.add(nextGroup);
     overview = nextLayout;
+    terraceSubjects = new Map();
+    if (hasTerracePreview(bed.id)) {
+      for (const band of bed.deadlinePath.terraces) {
+        const anchor = overview.terraceAnchors.find(point => point.id === band.id).point;
+        const picks = band.slots.map(slot => overview.byId.get(slot.record.opportunity_id));
+        terraceSubjects.set(band.id, { picks, anchor });
+      }
+    }
     walk = null;
     layout = null;
     selectedPlant = null;
@@ -676,6 +765,8 @@ export function createGardenBed3D({
     framedWalkStop = null;
     walkTravel = null;
     orbitTurn = null;
+    overviewReturnPose = null;
+    terraceBlend = new Map();
     resetWalkLens();
     lastWalkAt = null;
     showWalkState();
@@ -753,6 +844,7 @@ export function createGardenBed3D({
       visible = show;
       if (visible) requestFrame();
       else {
+        settleOverviewReturn();
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
         lastSwayAt = null;
@@ -774,6 +866,7 @@ export function createGardenBed3D({
     },
     rotate,
     focusTerrace,
+    returnToFullBed,
     setWalk,
     stepWalk,
     zoom(factor) {
@@ -794,7 +887,8 @@ export function createGardenBed3D({
         hover(null);
         showWalkState();
       } else {
-        pose.zoom = clamp(pose.zoom * factor, .79, 1.95);
+        const current = orbitTurn?.to ?? pose;
+        current.zoom = clamp(current.zoom * factor, .79, overviewReturnPose ? 1.4 : 1.95);
       }
       requestFrame();
     },
@@ -804,8 +898,11 @@ export function createGardenBed3D({
         resetWalkLens();
         showWalkState();
       }
-      else {
+      else if (overviewReturnPose) {
+        returnToFullBed();
+      } else {
         orbitTurn = null;
+        terraceBlend = new Map();
         Object.assign(pose, defaultPose);
         markTerrace(null);
       }

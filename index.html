@@ -656,7 +656,7 @@
           color-mix(in srgb, var(--garden-cream) 86%, transparent) 12%, transparent 76%),
           url("./assets/arden-bed-landscape.svg");
       }
-      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-stage::before {
+      .garden-bed-scene[data-camera-mode="overview"]:not([data-terrace-closeup]) .garden-bed-stage::before {
         content: "";
         position: absolute;
         inset: 84% 23% 1%;
@@ -782,6 +782,10 @@
         right: .55rem;
         z-index: 2;
         box-shadow: 0 2px 6px #2e3a4540;
+      }
+      .garden-bed-scene[data-camera-mode="overview"][data-terrace-closeup] .garden-bed-full-view {
+        border-color: var(--garden-cream);
+        box-shadow: 0 1px 0 1px var(--garden-deep), 0 2px 6px #2e3a4540;
       }
       .garden-bed-walk-zoom { display: flex; gap: .35rem; }
       #garden .garden-bed-walk-zoom button[aria-disabled="true"] { opacity: .58; cursor: default; }
@@ -1251,7 +1255,7 @@
                 </div>
                 <div class="garden-bed-plant-label" id="garden-bed-plant-label" data-pin aria-hidden="true" hidden></div>
                 <button class="garden-switch garden-bed-walk-toggle garden-bed-full-view" id="garden-bed-full-view"
-                  type="button" hidden>Full bed</button>
+                  type="button" aria-controls="garden-bed-canvas" hidden>Full bed</button>
               </div>
               <div class="garden-bed-tools">
                 <p id="garden-bed-turn-help"><span id="garden-bed-drag-hint">Drag to turn.</span><span class="garden-bed-key-hint"> Arrow keys work too.</span></p>
@@ -3082,7 +3086,13 @@ function renderGardenField({ beds, layout, aspect }) {
             bedPlantLabel.style.setProperty("--plant-tag-y", y + "px");
           }
 
-          function showOverviewTerrace(id) {
+          function updateFullBedButton() {
+            bedFullView.hidden = bedScene.dataset.cameraMode !== "walk" && !bedScene.hasAttribute("data-terrace-closeup");
+          }
+
+          function showOverviewTerrace(id, closeup = false) {
+            bedScene.toggleAttribute("data-terrace-closeup", closeup);
+            updateFullBedButton();
             for (const button of bedDateEntries.children) {
               button.setAttribute("aria-pressed", String(button.dataset.dateTerrace === id));
             }
@@ -3241,7 +3251,7 @@ function renderGardenField({ beds, layout, aspect }) {
             bedDateStrip.hidden = walking || !bedDateEntries.childElementCount;
             bedDeadlineSigns.hidden = !walking;
             bedWalkToggle.hidden = !count || walking;
-            bedFullView.hidden = !walking;
+            updateFullBedButton();
             bedWalkToggle.setAttribute("aria-expanded", String(walking));
             bedWalkControls.hidden = !walking;
             bedWalkZoom.hidden = !walking;
@@ -3419,7 +3429,10 @@ function renderGardenField({ beds, layout, aspect }) {
             const previous = currentBed;
             const animated = currentView === "garden" && !reduce.matches;
             transitionRunning = animated;
-            bed3d?.setWalk(false);
+            if (!bedFullView.hidden && bed3d) {
+              bed3d.setVisible(false);
+              bed3d.returnToFullBed();
+            }
             currentBed = null;
             if (animated) {
               if (globe) {
@@ -3515,24 +3528,28 @@ function renderGardenField({ beds, layout, aspect }) {
             bed3d?.setWalk(true);
             if (!bedFullView.hidden) bedFullView.focus({ preventScroll: true });
           });
-          bedFullView.addEventListener("click", () => {
-            bed3d?.setWalk(false);
-            if (!bedWalkToggle.hidden) bedWalkToggle.focus({ preventScroll: true });
-          });
+          function returnToFullBed(restoreFocus) {
+            const date = bedDateStrip.hidden ? null : bedDateEntries.querySelector('[aria-pressed="true"]');
+            bed3d?.returnToFullBed();
+            if (restoreFocus) (date || bedWalkToggle).focus({ preventScroll: true });
+          }
+          bedFullView.addEventListener("click", () => returnToFullBed(true));
           bedWalkBack.addEventListener("click", () => bed3d?.stepWalk(-1));
           bedWalkForward.addEventListener("click", () => bed3d?.stepWalk(1));
           bedWalkWider.addEventListener("click", () => moveAroundBed("farther"));
           bedWalkCloser.addEventListener("click", () => moveAroundBed("closer"));
-          bedCanvas.addEventListener("keydown", event => {
+          bedScene.addEventListener("keydown", event => {
+            if (event.key === "Escape" && !bedFullView.hidden &&
+                (event.target === bedCanvas || event.target === bedFullView || bedDateEntries.contains(event.target))) {
+              event.preventDefault();
+              returnToFullBed(event.target === bedFullView);
+              return;
+            }
+            if (event.target !== bedCanvas) return;
             if (bedScene.dataset.cameraMode === "walk") {
               if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                 event.preventDefault();
                 bed3d.stepWalk(event.key === "ArrowUp" ? 1 : -1);
-                return;
-              }
-              if (event.key === "Escape") {
-                event.preventDefault();
-                bed3d.setWalk(false);
                 return;
               }
             }
