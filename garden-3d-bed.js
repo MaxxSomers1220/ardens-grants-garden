@@ -270,6 +270,7 @@ export function createGardenBed3D({
   let gesture;
   let hovered = null;
   let pendingHover;
+  let pendingPick;
   let walkStop = -1;
   let framedWalkStop = null;
   let walkYaw = 0;
@@ -770,6 +771,7 @@ export function createGardenBed3D({
 
   listen(canvas, "pointerdown", event => {
     if (!visible || walkTravel || walkLens || framedWalkStop !== walkStop || !event.isPrimary || event.button !== 0) return;
+    pendingPick = undefined;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, moved: false };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -799,7 +801,13 @@ export function createGardenBed3D({
     if (event.pointerId !== gesture?.id) return;
     const wasDrag = gesture.moved;
     gesture = undefined;
-    if (!wasDrag && canPick()) onSelect(rayPick(event), event.pointerType);
+    if (!wasDrag && canPick()) pendingPick = { id: rayPick(event), pointerType: event.pointerType };
+  });
+  listen(canvas, "click", () => {
+    const pick = pendingPick;
+    pendingPick = undefined;
+    // Let the pointer's click finish activating the canvas before opening a focused dialog.
+    if (pick && canPick()) onSelect(pick.id, pick.pointerType);
   });
   listen(canvas, "pointerleave", () => {
     pendingHover = undefined;
@@ -840,6 +848,7 @@ export function createGardenBed3D({
         lastWalkAt = null;
         gesture = undefined;
         pendingHover = undefined;
+        pendingPick = undefined;
         hover(null);
         onTerraces([]);
       }
