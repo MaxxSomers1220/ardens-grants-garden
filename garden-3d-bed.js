@@ -1,12 +1,11 @@
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 import { createBedSway } from "./garden-bed-sway.js";
 import { createDeadlineTerrace } from "./garden-3d-deadline-terrace.js";
-import { frameGardenTerrace, hasTerracePreview } from "./garden-terrace-camera.js";
+import { frameGardenTerrace } from "./garden-terrace-camera.js";
 
 const up = new THREE.Vector3(0, 1, 0);
 const defaultPose = { yaw: .26, pitch: .66, zoom: 1 };
 const overviewTilt = [.23, 1.40];
-const overviewTurnDuration = 440;
 const terraceTurnDuration = 580;
 const terracePitch = .74;
 const shadowOpacity = .62 / .80;
@@ -418,7 +417,7 @@ export function createGardenBed3D({
   function markTerrace(id) {
     if (activeTerrace === id) return;
     activeTerrace = id;
-    onOverviewTerrace(id, Boolean(overviewReturnPose && id));
+    onOverviewTerrace(id);
   }
 
   function resetWalkLens() {
@@ -445,7 +444,6 @@ export function createGardenBed3D({
     const startAt = enabled && overviewReturnPose
       ? walk.walkStops.findIndex(stop => stop.markerId === activeTerrace) : -1;
     settleOverviewReturn();
-    if (orbitTurn && !overviewReturnPose) markTerrace(null);
     orbitTurn = null;
     walkStop = enabled ? Math.max(0, startAt) : -1;
     activateLayout(enabled ? walk : overview);
@@ -669,7 +667,7 @@ export function createGardenBed3D({
   }
 
   function settleOverviewReturn() {
-    if (orbitTurn && !activeTerrace && !overviewReturnPose) advanceOrbit(1);
+    if (orbitTurn?.id === null) advanceOrbit(1);
   }
 
   function turnOverview(to, id, duration) {
@@ -682,21 +680,15 @@ export function createGardenBed3D({
 
   function focusTerrace(id) {
     if (walkStop >= 0) return;
-    const anchor = overview?.terraceAnchors?.find(terrace => terrace.id === id);
-    if (!anchor) return;
-    const close = terraceSubjects.has(id);
-    if (close && !overviewReturnPose) {
-      const leavingTerrace = !activeTerrace && terraceBlend.size && orbitTurn;
-      overviewReturnPose = { ...(leavingTerrace ? orbitTurn.to : pose) };
-    }
-    const turn = terraceYaw(anchor.point);
-    const yaw = close ? turn : pose.yaw + wrapAngle(turn - pose.yaw);
+    const subject = terraceSubjects.get(id);
+    if (!subject) return;
+    const origin = orbitTurn?.id === null ? orbitTurn.to : pose;
+    overviewReturnPose ??= { ...origin };
     gesture = undefined;
     pendingHover = undefined;
     hover(null);
     markTerrace(id);
-    turnOverview({ yaw, pitch: close ? terracePitch : defaultPose.pitch, zoom: close ? 1 : pose.zoom },
-      close ? id : null, close ? terraceTurnDuration : overviewTurnDuration);
+    turnOverview({ yaw: terraceYaw(subject.anchor), pitch: terracePitch, zoom: 1 }, id, terraceTurnDuration);
   }
 
   function returnToFullBed() {
@@ -743,14 +735,11 @@ export function createGardenBed3D({
     group = new THREE.Group();
     group.add(nextGroup);
     overview = nextLayout;
-    terraceSubjects = new Map();
-    if (hasTerracePreview(bed.id)) {
-      for (const band of bed.deadlinePath.terraces) {
-        const anchor = overview.terraceAnchors.find(point => point.id === band.id).point;
-        const picks = band.slots.map(slot => overview.byId.get(slot.record.opportunity_id));
-        terraceSubjects.set(band.id, { picks, anchor });
-      }
-    }
+    terraceSubjects = new Map(bed.deadlinePath.terraces.map(band => {
+      const anchor = overview.terraceAnchors.find(point => point.id === band.id).point;
+      const picks = band.slots.map(slot => overview.byId.get(slot.record.opportunity_id));
+      return [band.id, { picks, anchor }];
+    }));
     walk = null;
     layout = null;
     selectedPlant = null;

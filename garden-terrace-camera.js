@@ -1,19 +1,20 @@
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 
-const { clamp, lerp } = THREE.MathUtils;
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const up = new THREE.Vector3(0, 1, 0);
-const previewBeds = {
+const establishedFraming = {
   earth: { trim: .17, minimumZoom: 1.28, maximumZoom: 1.92 },
   rare: { trim: 0, minimumZoom: 1.16, maximumZoom: 1.48 },
 };
 
-export function hasTerracePreview(bedId) {
-  return Object.hasOwn(previewBeds, bedId);
-}
-
 export function frameGardenTerrace({ bedId, picks, contextPicks = [], anchor, viewMatrix, aspect, overviewHalfHeight }) {
-  if (!hasTerracePreview(bedId) || !picks.length || !(aspect > 0 && overviewHalfHeight > 0)) return null;
-  const settings = previewBeds[bedId];
+  if (!picks.length || !(aspect > 0 && overviewHalfHeight > 0)) return null;
+  const density = smoothstep(picks.length, 6, 34);
+  const settings = Object.hasOwn(establishedFraming, bedId) ? establishedFraming[bedId] : {
+    trim: .18 * density,
+    minimumZoom: lerp(1.15, 1.26, density),
+    maximumZoom: lerp(1.65, 2.08, density),
+  };
 
   const foot = new THREE.Vector3();
   const crown = new THREE.Vector3();
@@ -45,16 +46,19 @@ export function frameGardenTerrace({ bedId, picks, contextPicks = [], anchor, vi
   const padding = overviewHalfHeight * .045;
   const required = Math.max((horizontal + padding) / aspect, (top - bottom) * .63 + padding);
   const halfHeight = clamp(required, overviewHalfHeight / settings.maximumZoom, overviewHalfHeight / settings.minimumZoom);
-  let middleY = (bottom + top) / 2 - halfHeight * .16;
-  if (bedId === "rare" && contextPicks.length) {
+  const focusY = (bottom + top) / 2 - halfHeight * .16;
+  let middleY = focusY;
+  if (bedId !== "earth" && contextPicks.length) {
     const members = new Set(picks.map(pick => pick.id));
     const halfWidth = halfHeight * aspect;
     const headroom = halfHeight * .035;
-    const highestCenter = bottom + halfHeight - headroom;
+    const roomForContext = bedId === "rare" ? Infinity : focusY + halfHeight * .18;
+    const highestCenter = Math.min(bottom + halfHeight - headroom, roomForContext);
     for (const pick of contextPicks) {
       if (members.has(pick.id)) continue;
       const crop = boundsFor(pick);
       if (crop.left < middleX - halfWidth || crop.right > middleX + halfWidth) continue;
+      if (bedId !== "rare" && crop.bottom > focusY + halfHeight) continue;
       const centerForCrown = crop.top + headroom - halfHeight;
       // Lift the frame only when the neighboring crown and selected shelf can both fit.
       if (centerForCrown <= highestCenter) middleY = Math.max(middleY, centerForCrown);

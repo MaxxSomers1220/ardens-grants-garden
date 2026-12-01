@@ -3090,8 +3090,8 @@ function renderGardenField({ beds, layout, aspect }) {
             bedFullView.hidden = bedScene.dataset.cameraMode !== "walk" && !bedScene.hasAttribute("data-terrace-closeup");
           }
 
-          function showOverviewTerrace(id, closeup = false) {
-            bedScene.toggleAttribute("data-terrace-closeup", closeup);
+          function showOverviewTerrace(id) {
+            bedScene.toggleAttribute("data-terrace-closeup", Boolean(id));
             updateFullBedButton();
             for (const button of bedDateEntries.children) {
               button.setAttribute("aria-pressed", String(button.dataset.dateTerrace === id));
