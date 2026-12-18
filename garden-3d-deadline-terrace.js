@@ -1,3 +1,4 @@
+import { addCrayonFinish } from "./garden-pigment.js";
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 import { addGlobeCrops } from "./garden-globe-crops.js";
 import { createBedGlobe } from "./garden-bed-globe.js";
@@ -168,12 +169,11 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
   const dry = color("dry", "#8A6B45");
   const green = color("leaf", "#5B8C4A");
   const deep = color("evergreen", "#3E6B34");
-  const grass = color("hillGreen", "#69A84F");
   const straw = color("sunshineGround", "#F5E98A");
   const creek = color("water", "#5A8FA8").lerp(cream, .12);
   const walk = dry.clone().lerp(straw, .54).lerp(cream, .15);
   const track = dry.clone().lerp(earth, .25);
-  const moss = grass.clone().lerp(green, .50).lerp(straw, .09);
+  const moss = new THREE.Color("#35b99c");
   if (environmentBed) moss.lerp(deep, .24);
 
   const lawn = (x, z) => .05
@@ -186,7 +186,7 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
   const round = globe ? createBedGlobe(apron, ledge, { earth, dry, ink, deep }) : null;
   if (!round) floor.wall(underside, ledge, index => earth.clone().multiplyScalar(.89 + .12 * Math.cos(index * .96)));
   floor.wall(ledge, apron, index => deep.clone().lerp(earth, .52 + .10 * Math.sin(index)));
-  const meadow = moss.clone().lerp(straw, .13);
+  const meadow = new THREE.Color("#c5ec68");
   floor.cover(apron, lawn, ({ x, z }) => moss.clone().lerp(meadow,
     .47 + .22 * Math.sin(x * .83 - z * .57) + .18 * Math.cos(z * .76)));
 
@@ -199,6 +199,7 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
     const pad = environmentBed
       ? dry.clone().lerp(earth, .42).lerp(deep, .44).lerp(green, .19)
       : dry.clone().lerp(earth, .53).lerp(green, .17);
+    pad.lerp(new THREE.Color(["#403568", "#24546b", "#713951"][index % 3]), .82);
     const verge = environmentBed ? pad.clone().lerp(green, .34).lerp(straw, .065) : pad.clone().lerp(straw, .09);
     const shift = points => points.map(point => point.add(new THREE.Vector3(0, 0, center)));
     const turfEdge = shift(loop(width + .31, depth + .23, .36, (x, z) => top(x, z + center), .063, index + .4));
@@ -206,7 +207,7 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
     const rise = shift(loop(width + .54, depth + .38, .39,
       (x, z) => lerp(lawn(x, z + center), top(x, z + center), .64), .068, index + .45));
     floor.wall(footing, rise, segment => earth.clone().multiplyScalar(1 + .12 * Math.sin(segment * 1.13 + index)));
-    floor.wall(rise, turfEdge, segment => pad.clone().lerp(earth, .23 + .085 * Math.cos(segment)));
+    floor.wall(rise, turfEdge, segment => pad.clone().lerp(straw, .42 + .085 * Math.cos(segment)));
     floor.cover(turfEdge, top, ({ x, z }) => pad.clone().lerp(verge,
       .53 + .16 * Math.cos(x * .84 + z * 1.68) + .17 * Math.sin(z * 3.48)), [0, center]);
     return {
@@ -257,6 +258,8 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
   });
 
   const groundMesh = floor.mesh();
+  addCrayonFinish(groundMesh);
+  if (round) addCrayonFinish(round.bodyMesh);
   groundMesh.name = "Garden entrance and deadline terrace soil";
   const cropGroup = new THREE.Group();
   if (round) {

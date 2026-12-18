@@ -1,3 +1,4 @@
+import { addCrayonFinish } from "./garden-pigment.js";
 const radius = 9;
 const bedRise = .24;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -156,13 +157,12 @@ export function createGlobeTerrain(THREE, beds, paint) {
   const plots = createPlots(THREE, beds);
   const smooth = THREE.MathUtils.smoothstep;
   const color = (key, fallback) => new THREE.Color(paint[key] || fallback);
-  const grass = color("hillGreen", "#739256");
-  const green = color("leaf", "#5B8C4A");
-  const deep = color("evergreen", "#3E6B34");
-  const wheat = color("sunshineGround", "#D9AE58");
+  const grass = new THREE.Color("#43cfaf");
+  const green = new THREE.Color("#2286ac");
+  const deep = new THREE.Color("#533784");
+  const wheat = new THREE.Color("#ffe58a");
   const cream = color("cream", "#F7F1E3");
   const soil = color("soil", "#6B4A2F");
-  const dry = color("dry", "#8A6B45");
   const water = color("water", "#5A8FA8");
 
   function groundAt(direction) {
@@ -177,6 +177,8 @@ export function createGlobeTerrain(THREE, beds, paint) {
   const landGeometry = new THREE.SphereGeometry(radius, 120, 84);
   const vertices = landGeometry.attributes.position;
   const fieldColors = [];
+  const lavender = new THREE.Color("#ab86ef");
+  const lime = new THREE.Color("#c8e66c");
   const point = new THREE.Vector3();
   for (let index = 0; index < vertices.count; index++) {
     point.fromBufferAttribute(vertices, index).normalize();
@@ -185,7 +187,8 @@ export function createGlobeTerrain(THREE, beds, paint) {
     const broad = .7 * Math.sin(3.55 * x - 1.6 * z + .6) + .64 * Math.cos(4.7 * y + 2.6 * z);
     const greenVariation = .18 + .65 * smooth(Math.sin(9.3 * x + 2.5 * y - 3 * z), -1, 1);
     const tone = grass.clone().lerp(green, greenVariation);
-    tone.lerp(wheat, .81 * smooth(broad, -.12, .78));
+    tone.lerp(lime, .87 * smooth(broad, -.12, .78));
+    tone.lerp(lavender, .86 * smooth(-broad, .20, 1.0));
     tone.lerp(deep, .40 * smooth(radius - elevation, -.12, .46));
     const pencil = .014 * Math.sin(59 * x + 23 * y) * Math.sin(36 * z - 14 * x);
     tone.multiplyScalar(1 + pencil);
@@ -197,8 +200,9 @@ export function createGlobeTerrain(THREE, beds, paint) {
   landGeometry.computeVertexNormals();
   const land = new THREE.Mesh(landGeometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
 
+  addCrayonFinish(land);
   const trails = createBatch(THREE);
-  const trailEdge = wheat.clone().lerp(dry, .36);
+  const trailEdge = new THREE.Color("#ed946c");
   const trailCenter = wheat.clone().lerp(cream, .32);
   for (const [a, b] of pathConnections(plots)) {
     const side = a.normal.clone().cross(b.normal).normalize();
@@ -217,14 +221,16 @@ export function createGlobeTerrain(THREE, beds, paint) {
   const lines = createBatch(THREE);
   const irrigation = createBatch(THREE);
   const bankTop = grass.clone().lerp(wheat, .21);
-  const border = dry.clone().lerp(wheat, .39);
-  const field = dry.clone().lerp(green, .60).lerp(grass, .16);
+  const border = new THREE.Color("#ffcf77");
+  const fields = ["#236455", "#505590", "#246979", "#713e66", "#405477"]
+    .map(value => new THREE.Color(value));
   const furrow = soil.clone().lerp(deep, .34);
   const dryChannel = soil.clone().lerp(deep, .22);
-  const flowing = water.clone().lerp(cream, .16);
+  const flowing = water.clone().lerp(new THREE.Color("#65f7ff"), .68);
 
-  for (const plot of plots) {
+  for (const [plotIndex, plot] of plots.entries()) {
     const { width, depth, bed } = plot;
+    const field = fields[plotIndex % fields.length];
     const foot = roundedOutline(width + .44, depth + .44, .51);
     const wall = roundedOutline(width + .16, depth + .16, .39);
     const soilEdge = roundedOutline(width, depth, .34);

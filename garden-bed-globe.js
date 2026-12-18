@@ -63,19 +63,21 @@ export function createBedGlobe(apron, ledge, { earth, dry, ink, deep }) {
   const equator = rimCenter.y;
   const depth = rimRadius * .92;
   const pole = new THREE.Vector3(rimCenter.x, equator - depth, rimCenter.z);
-  const bodyColors = [earth, earth.clone().lerp(dry, .33), earth.clone().lerp(ink, .42)];
+  const bodyColors = [deep, new THREE.Color("#239e9c"), new THREE.Color("#4b3886"),
+    new THREE.Color("#c66aa0"), earth, dry, new THREE.Color("#3c3062"), ink];
   const positions = [];
   const colors = [];
   const triangles = [];
   const fit = apron.map(vertex => point(vertex));
-  const rings = 14;
+  const rings = 64;
   const segments = rim.length;
 
   function addVertex(vertex, mix, angle) {
-    const strata = .08 * Math.sin(mix * 21 + .55 * Math.sin(angle * 3)) + .045 * Math.cos(angle * 5 - mix * 9);
-    const color = bodyColors[0].clone().lerp(bodyColors[1], clamp(.34 + strata - mix * .24, 0, 1));
-    color.lerp(bodyColors[2], mix * .80);
-    color.lerp(deep, (.48 + .045 * Math.sin(angle * 4)) * (1 - smoothstep(mix, 0, .25)));
+    // Wavy mineral seams taper into a single color at the pole.
+    const wave = Math.sin(angle * 4 + mix * 6) + .5 * Math.sin(angle * 7 - mix * 3);
+    const strata = clamp(mix + .055 * wave * Math.sin(Math.PI * mix), 0, 1) * (bodyColors.length - 1);
+    const band = Math.min(Math.floor(strata), bodyColors.length - 2);
+    const color = bodyColors[band].clone().lerp(bodyColors[band + 1], smoothstep(strata - band, .38, .72));
     positions.push(vertex.x, vertex.y, vertex.z);
     colors.push(color.r, color.g, color.b);
   }

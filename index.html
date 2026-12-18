@@ -237,7 +237,7 @@
         isolation: isolate;
         height: max(650px, 100svh);
         overflow: hidden;
-        background: var(--garden-cream);
+        background: #ffdbb5 url("./assets/arden-sky.webp") center / 100% 100% no-repeat;
       }
       .garden-backdrop, .garden-camera, .garden-front, .garden-map, .garden-canvas, .garden-hit-targets, .garden-light {
         position: absolute;
@@ -258,7 +258,7 @@
         background: linear-gradient(180deg, #D9A44128, transparent 56%);
         opacity: var(--garden-day-progress, 0);
       }
-      .garden-backdrop > svg { display: block; }
+      .garden-backdrop > svg { display: block; visibility: hidden; }
       .garden-backdrop > svg:first-child { width: 100%; height: 100%; }
       .garden-backdrop > :is(.arden-lookout-art, .arden-sky-heart) {
         position: absolute;
@@ -305,7 +305,14 @@
         opacity: var(--light-warmth, 0);
       }
       .garden-scene[data-globe] :is(.garden-camera, .garden-light) { visibility: hidden; }
-      .garden-scene[data-globe] .garden-backdrop { opacity: .74; }
+      @media (max-aspect-ratio: 4/5) {
+        .garden-scene { background-image: url("./assets/arden-sky-portrait.webp"); }
+      }
+      .garden-scene .garden-backdrop { background: #fff1ce66; }
+      .garden-scene[data-globe] .garden-backdrop { visibility: hidden; }
+      .garden-globe-canvas, .garden-bed-canvas {
+        filter: drop-shadow(0 0 2px #fff4ca) drop-shadow(0 8px 9px #39245c55);
+      }
       .garden-globe {
         position: absolute;
         inset: calc(var(--garden-header-height, 6rem) + .5rem) 0 .75rem;
@@ -328,8 +335,8 @@
       .garden-globe-stage::before {
         content: "";
         position: absolute;
-        inset: 85% 12% -4%;
-        background: radial-gradient(ellipse, #6b4a2f36, #6b4a2f0c 54%, transparent 73%);
+        inset: 88% 12% -3%;
+        background: radial-gradient(ellipse, #48245765, #693a7225 54%, transparent 73%);
         pointer-events: none;
       }
       .garden-globe-canvas, .garden-globe-labels { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -347,7 +354,7 @@
         border: 0;
         background: transparent;
         color: var(--garden-ink);
-        font: 700 .69rem/1.12 var(--font-data);
+        font: 700 .75rem/1.12 var(--font-data);
         pointer-events: auto;
       }
       .garden-globe-label span {
@@ -355,7 +362,7 @@
         padding: .28rem .48rem;
         border: 1px solid var(--garden-line);
         border-radius: .42rem .56rem .4rem .35rem;
-        box-shadow: 0 2px 2px #2e3a4530;
+        box-shadow: 0 2px 0 #46335288, 0 3px 6px #30234244;
         background: var(--garden-cream);
       }
       .garden-globe-label:hover span { border-color: var(--garden-deep); }
@@ -649,12 +656,7 @@
       .garden-bed-stage {
         position: relative;
         height: clamp(18rem, 51svh, 34rem);
-        background: url("./assets/arden-bed-landscape.svg") center / cover no-repeat #dce3b9;
-      }
-      .garden-bed-scene[data-camera-mode="overview"] .garden-bed-stage {
-        background-image: radial-gradient(ellipse at 50% 35%,
-          color-mix(in srgb, var(--garden-cream) 86%, transparent) 12%, transparent 76%),
-          url("./assets/arden-bed-landscape.svg");
+        background: #183687 url("./assets/arden-twilight.webp") center / cover no-repeat;
       }
       .garden-bed-scene[data-camera-mode="overview"]:not([data-terrace-closeup]) .garden-bed-stage::before {
         content: "";
@@ -789,10 +791,6 @@
       }
       .garden-bed-walk-zoom { display: flex; gap: .35rem; }
       #garden .garden-bed-walk-zoom button[aria-disabled="true"] { opacity: .58; cursor: default; }
-      .garden-bed-scene[data-camera-mode="walk"] .garden-bed-stage {
-        background-image: radial-gradient(ellipse at 57% 22%, #f5e98a65, transparent 64%),
-          url("./assets/arden-bed-landscape.svg");
-      }
       .garden-bed-inspector { display: flex; flex-direction: column; align-items: flex-start; gap: .8rem; min-width: 0; padding: .8rem; }
       .garden-bed-preview-help { font-size: 1rem; line-height: 1.48; }
       .garden-bed-preview-grant {
@@ -1857,9 +1855,9 @@ function gardenPlotPaint() {
       <stop offset="54%" stop-color="${p.dry}"/>
       <stop offset="100%" stop-color="${gardenMix(p.soil, p.ink, .13)}"/>
     </linearGradient>
-    ${turf("healthy", gardenMix(p.evergreen, p.hillGreen, .17))}
-    ${turf("healthy-light", gardenMix(p.evergreen, p.hillGreen, .28))}
-    ${turf("dry", gardenMix(p.evergreen, p.dry, .33))}
+    ${turf("healthy", "#216e69")}
+    ${turf("healthy-light", "#316886")}
+    ${turf("dry", "#635280")}
   </defs>`;
 }
 

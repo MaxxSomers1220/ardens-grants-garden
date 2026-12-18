@@ -481,7 +481,7 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
     const rows = Math.ceil(slots.length / columns);
     const strideX = width / columns;
     const strideZ = depth / rows;
-    const baseSize = Math.min(strideX, strideZ) * .84;
+    const baseSize = Math.min(strideX, strideZ) * (detailedBed ? .96 : 1.30);
     const bedPlantScale = detailedBed && (bed.id === "rare" || bed.id === "earth") ? 1.06 : 1;
     const named = namedGardenCrops[bed.id];
     const surfaceNormal = typeof plot.normalAt === "function";
