@@ -37,8 +37,8 @@ function cropArtwork(THREE, paint, detailedBed) {
   const cupHandle = keep(new THREE.TorusGeometry(.11, .03, 5, 8));
   const up = new THREE.Vector3(0, 1, 0);
   const identity = new THREE.Quaternion();
-  const paleMint = "#8FBAAE";
-  const paleSage = "#CCDA9C";
+  const paleMint = "#67CBA7";
+  const paleSage = "#BADC74";
 
   const leaf = keep(new THREE.BufferGeometry());
   leaf.setAttribute("position", new THREE.Float32BufferAttribute([
@@ -47,12 +47,26 @@ function cropArtwork(THREE, paint, detailedBed) {
   ], 3));
   leaf.setIndex([0, 6, 1, 1, 6, 2, 2, 6, 3, 3, 6, 4, 4, 6, 5, 5, 6, 0]);
   leaf.computeVertexNormals();
-  const broadLeaf = detailedBed ? keep(leaf.clone()) : leaf;
+  // A folded blade with a raised midrib for close views.
+  const broadLeaf = detailedBed ? keep(new THREE.BufferGeometry()) : leaf;
+  const ribHeight = t => .22 * t + .085 * Math.sin(Math.PI * t);
   if (detailedBed) {
-    broadLeaf.setAttribute("position", new THREE.Float32BufferAttribute([
-      0, 0, 0, .25, -.015, -.23, .66, .066, -.30, 1, .22, 0,
-      .64, .082, .31, .29, .01, .245, .50, .178, .008,
-    ], 3));
+    const vertices = [];
+    const faces = [];
+    const steps = 10;
+    for (let row = 0; row <= steps; row++) {
+      const t = row / steps;
+      const span = Math.sin(Math.PI * t) * (.24 + .11 * t);
+      const y = ribHeight(t);
+      vertices.push(t, y - .36 * span, -span, t, y, 0, t, y - .36 * span, span);
+      if (!row) continue;
+      for (const side of [0, 1]) {
+        const i = (row - 1) * 3 + side;
+        faces.push(i, i + 1, i + 3, i + 1, i + 4, i + 3);
+      }
+    }
+    broadLeaf.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+    broadLeaf.setIndex(faces);
     broadLeaf.computeVertexNormals();
   }
 
@@ -127,19 +141,22 @@ function cropArtwork(THREE, paint, detailedBed) {
   function foliage(parts, color, y, yaw, reach, neutral, width = 1, blade = leaf) {
     const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, .30, "YXZ"));
     const position = [0, y, 0];
-    const breadth = (neutral ? .76 : 1) * (detailedBed ? 1.16 : 1);
+    const breadth = (neutral ? .94 : 1) * (detailedBed ? 1.22 : 1.32);
     component(parts, blade, color, position, [reach, reach, reach * width * breadth], rotation);
     if (!neutral) return;
-    // Separated vein segments remain visible even when the palette is desaturated.
-    for (const [from, to] of [[.24, .39], [.49, .63]]) {
-      const point = value => new THREE.Vector3(value * reach, (.10 + value * .14) * reach, 0)
+    // Follow the fold on either side of the center, leaving a gap for neutral plants.
+    const point = t => {
+      const y = detailedBed && blade === broadLeaf ? ribHeight(t) : Math.min(.30 * t, .09 + .12 * t);
+      return new THREE.Vector3(t * reach, y * reach, 0)
         .applyQuaternion(rotation).add(new THREE.Vector3(...position)).toArray();
-      line(parts, "#74806B", point(from), point(to), detailedBed ? .010 : .006);
+    };
+    for (const [from, to] of [[.08, .42], [.52, .86]]) {
+      line(parts, "#44715A", point(from), point(to), detailedBed ? .010 : .006);
     }
   }
 
   function branch(parts, color, height, neutral, base = .037) {
-    line(parts, color, [0, 0, 0], [.026, height, 0], base * (neutral ? .59 : 1));
+    line(parts, color, [0, 0, 0], [.026, height, 0], base * (neutral ? .91 : 1.09));
   }
 
   function healthy(parts, neutral, seedling = false) {
@@ -147,12 +164,12 @@ function cropArtwork(THREE, paint, detailedBed) {
     branch(parts, colors.deep, height, neutral);
     const tiers = neutral ? [.31, .65] : seedling ? [.35, .66, .83] : [.26, .45, .65, .84];
     tiers.forEach((y, i) => {
-      const tint = detailedBed && neutral ? (i % 2 ? paleMint : paleSage) : (i % 2 ? colors.light : colors.leaf);
-      const spread = detailedBed ? (neutral ? 1.29 : 1.16) : 1;
+      const tint = neutral ? (i % 2 ? paleMint : paleSage) : (i % 2 ? colors.light : colors.leaf);
+      const spread = neutral ? 1.29 : 1.16;
       foliage(parts, tint, height * y, i * 2.40, (1.10 - y * .5) * (seedling ? .34 : .46) * spread,
         neutral, 1, broadLeaf);
     });
-    const tip = detailedBed && neutral ? paleMint : seedling ? colors.light : colors.leaf;
+    const tip = neutral ? paleMint : seedling ? colors.light : colors.leaf;
     petal(parts, tip, [.026, height, 0], detailedBed ? [.079, .113, .069] : [.058, .12, .055]);
   }
 
@@ -203,14 +220,15 @@ function cropArtwork(THREE, paint, detailedBed) {
 
   function mind(parts, neutral) {
     branch(parts, colors.rose, .74, neutral, .043);
-    foliage(parts, colors.pink, .48, -.10, .24, neutral, .75);
+    foliage(parts, colors.rose, .39, -.10, .25, neutral);
+    petal(parts, colors.pink, [.22, .51, .022], [.069, .086, .062], 0, -.54, round);
     petal(parts, colors.rose, [0, .74, 0], [detailedBed ? .39 : .34, .105, detailedBed ? .19 : .15]);
     const clouds = detailedBed
-      ? [[-.27, .82, .015, .202, .15], [-.10, .93, -.021, .207, .193],
-        [.13, .90, .018, .211, .164], [.29, .822, -.014, .167, .146]]
+      ? [[-.27, .82, .015, .202, .15], [-.10, .96, -.021, .185, .207],
+        [.13, .90, .018, .185, .161], [.29, .822, -.014, .167, .146]]
       : [[-.25, .81, .01, .175, .14], [-.09, .91, 0, .19, .20], [.10, .88, 0, .19, .17], [.26, .81, .01, .16, .14]];
     for (const [x, y, z, w, h] of clouds) {
-      petal(parts, colors.pink, [x, y, z], [w, h, detailedBed ? .194 : .155], 0, 0, round);
+      petal(parts, z < 0 ? "#F161A3" : "#FF9EC3", [x, y, z], [w, h, detailedBed ? .194 : .155], 0, 0, round);
     }
   }
 
@@ -333,7 +351,9 @@ function cropArtwork(THREE, paint, detailedBed) {
   const models = { healthy, seedling: (parts, neutral) => healthy(parts, neutral, true), corn, pumpkin: pumpkins,
     orchard, elephant, mind, rare, data, germ, science, medicine, health, art, bloom: goldBloom };
   const modelCache = new Map();
-  const cream = new THREE.Color(colors.cream);
+  // Mix pastels in display space so the dark details stay legible.
+  const cream = new THREE.Color(colors.cream).convertLinearToSRGB();
+  const accents = new Set([colors.ink, colors.tealEdge, colors.navy, colors.deep, "#44715A"]);
 
   function bake(kind, neutral, fruitCount, companion) {
     const key = `${kind}:${neutral ? 1 : 0}:${fruitCount}:${companion || ""}`;
@@ -367,10 +387,10 @@ function cropArtwork(THREE, paint, detailedBed) {
       transform.compose(new THREE.Vector3(...part.position), part.rotation, new THREE.Vector3(...part.scale));
       normalTransform.getNormalMatrix(transform);
       tint.set(part.color);
-      const mixedLeaf = detailedBed && (part.color === paleMint || part.color === paleSage);
+      const mixedLeaf = part.color === paleMint || part.color === paleSage;
       if (neutral && !mixedLeaf) {
-        const wash = detailedBed && part.color === "#74806B" ? .42 : part.color === colors.ink ? .45 : detailedBed ? .62 : .64;
-        tint.lerp(cream, wash);
+        const wash = accents.has(part.color) ? .14 : .36;
+        tint.convertLinearToSRGB().lerp(cream, wash).convertSRGBToLinear();
       }
       for (let vertex = 0; vertex < sourcePositions.count; vertex++) {
         const offset = (start + vertex) * 3;
@@ -378,11 +398,13 @@ function cropArtwork(THREE, paint, detailedBed) {
         normal.fromBufferAttribute(sourceNormals, vertex).applyNormalMatrix(normalTransform).toArray(normals, offset);
         if (detailedBed) {
           // Bake the softly shaded edges into the shared model, away from per-frame rendering.
-          const brush = .96 + normal.y * .10 + (normal.z - normal.x) * .048
+          const brush = 1.02 + normal.y * .22 + (normal.z - normal.x) * .075
             + .017 * Math.sin(position.x * 18 + position.y * 28 + position.z * 13);
-          strokeTint.copy(tint).multiplyScalar(brush).toArray(vertexColors, offset);
+          const fold = part.geometry === broadLeaf && vertex % 3 !== 1 ? .62 : 1;
+          strokeTint.copy(tint).multiplyScalar(brush * fold).toArray(vertexColors, offset);
         } else {
-          tint.toArray(vertexColors, offset);
+          // Lift the tiny silhouettes on the shaded side of the world.
+          strokeTint.copy(tint).multiplyScalar(1.35).addScalar(.065).toArray(vertexColors, offset);
         }
       }
       if (part.geometry.index) {
@@ -447,7 +469,13 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
         if (vCropPresence < .999) {
           float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
           if (grain > vCropPresence) discard;
-        }`);
+        }`)
+      .replace("#include <opaque_fragment>", `
+        // A narrow ink edge separates overlapping lobes, even as the plant turns.
+        float facing = abs(dot(normal, normalize(vViewPosition)));
+        float ink = 1.0 - smoothstep(.08, .42, facing);
+        outgoingLight = mix(outgoingLight * 1.12, vec3(.032, .014, .060), ink * .66);
+        #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => "arden-radial-crop-presence";
   const matrix = new THREE.Matrix4();

@@ -2096,13 +2096,13 @@ function gardenPicked() {
 const gardenCropHeight = { seedling: .78, pumpkin: .73, corn: 1, orchard: 1, healthy: .92 };
 const gardenCropScore = score => (Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 50) / 100;
 const gardenCropSize = (crop, score, neutral) => (gardenCropHeight[crop] || 1) * (neutral ? .79 : .65 + .35 * score);
-const gardenCropWash = (score, neutral) => neutral ? .69 : .13 + .27 * score;
+const gardenCropWash = (score, neutral) => neutral ? .42 : .09 + .22 * score;
 const gardenCropModel = slot => slot.elephant ? "elephant-toothpaste" : slot.namedCrop?.id ?? slot.crop;
 
 function gardenNamedCropUse(namedCrop, score, neutral, attributes) {
   const wash = (100 * gardenCropWash(score, neutral)).toFixed(2);
   return '<use href="#garden-named-crop-' + namedCrop.id + '" ' + attributes +
-    ' style="--named-crop-wash:' + wash + '%;--named-crop-line:' + (neutral ? '.35' : '.57') + '"/>';
+    ' style="--named-crop-wash:' + wash + '%;--named-crop-line:' + (neutral ? '.54' : '.68') + '"/>';
 }
 
 function gardenCrop({ crop, score, neutral = false, bloom = false, papers = 0, elephant = false, namedCrop, id }) {
