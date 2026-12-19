@@ -199,6 +199,57 @@
         padding: .32rem .58rem;
         border-radius: 4px;
       }
+      .garden-view-panel { display: grid; gap: .4rem; justify-items: end; pointer-events: auto; max-width: 100%; }
+      .garden-highlight {
+        display: flex; align-items: center; gap: .5rem; padding: .22rem .5rem .22rem .22rem;
+        border-radius: .7rem; background: #fff8e9; box-shadow: 0 2px 4px #36254640;
+        color: #3d3045; max-width: 100%;
+      }
+      #garden-focus {
+        font: 700 .86rem var(--font-body); color: white; background: #50366e;
+        padding: .5rem .35rem; border: 0; border-radius: .5rem; cursor: pointer;
+      }
+      #garden-focus-key { font: 600 .79rem/1.22 var(--font-body); max-width: 22rem; }
+      .garden-visitor { width: 1.6rem; height: 1.6rem; vertical-align: middle; overflow: visible; pointer-events: none; }
+      .garden-visitor .flutter { transform-origin: center; animation: flutter .52s ease-in-out infinite alternate; }
+      .bee .flutter { animation-duration: .16s; }
+      .firefly { filter: drop-shadow(0 0 4px #eaff43); }
+      @keyframes flutter { to { transform: scaleX(.52) rotate(5deg); } }
+      @keyframes hover-plant { from { transform: translate(-2px, 1px) rotate(-8deg); } to { transform: translate(2px, -4px) rotate(8deg); } }
+      #garden-visitors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      #garden-visitors > button {
+        position: absolute; left: 0; top: 0; display: grid; place-items: center;
+        background: none; padding: 0; border: 0; pointer-events: auto;
+      }
+      #garden-visitors > button:hover svg { filter: drop-shadow(0 0 5px white); }
+      #garden-visitors .sprout, #garden-visitors .flower { filter: drop-shadow(0 0 4px #fffa87); }
+      .garden-landing[data-ambient-paused] #garden-visitors .garden-visitor,
+      .garden-landing[data-ambient-paused] #garden-visitors .flutter { animation-play-state: paused; }
+      #garden-focus-key span { display: inline-block; white-space: nowrap; }
+      @media (max-width: 500px) {
+        #garden-focus-key .garden-visitor { width: 1.17rem; height: 1.17rem; }
+        .garden-highlight { gap: .28rem; padding-right: .25rem; }
+        #garden-focus { width: 34vw; }
+      }
+      #garden-visitors svg, .garden-globe-label .garden-visitor {
+        width: var(--size, 24px); height: var(--size, 24px);
+        filter: drop-shadow(0 0 1px white) drop-shadow(0 1px 2px #331a4b88);
+        animation: hover-plant 1.55s ease-in-out infinite alternate;
+        animation-delay: var(--delay, 0s);
+      }
+      #garden-visitors .firefly { filter: drop-shadow(0 0 6px #f7ff55) drop-shadow(0 0 3px #faff88); }
+      .garden-globe-label .garden-visitor { position: absolute; right: -6px; top: -13px; }
+      .garden-globe-label[data-empty] span { background: #f1ebdfde; color: #655c63; }
+      .garden-globe-label[data-match] span { border-color: #59326c; box-shadow: 0 0 0 2px #fff3ac; }
+      #garden .garden-list { padding-top: calc(var(--garden-header-height, 8rem) + 1rem); }
+      .garden-bed-plant > .garden-visitor { position: absolute; top: .4rem; right: .4rem; }
+      .garden-list-row .garden-visitor { margin-right: .4rem; }
+      @media (max-width: 900px) {
+        .garden-header { gap: .45rem; }
+        .garden-view-panel { justify-items: start; }
+        #garden-focus { font-size: .77rem; max-width: 40vw; }
+        #garden-focus-key { font-size: .75rem; }
+      }
       .garden-view-controls { display: flex; gap: .48rem; flex-wrap: wrap; pointer-events: auto; }
       .garden-home { display: inline-flex; align-items: center; gap: .3rem; }
       .garden-home svg { width: 21px; height: 21px; flex: none; }
@@ -235,7 +286,7 @@
       .garden-scene {
         position: relative;
         isolation: isolate;
-        height: max(650px, 100svh);
+        height: max(650px, 100svh, calc(var(--garden-header-height, 6rem) + 32rem));
         overflow: hidden;
         background: #ffdbb5 url("./assets/arden-sky.webp") center / 100% 100% no-repeat;
       }
@@ -325,7 +376,7 @@
       }
       .garden-globe-stage {
         position: relative;
-        width: min(calc(100% - 1rem), max(16rem, calc(100svh - 13rem)), 49rem);
+        width: min(calc(100% - 1rem), max(16rem, calc(100svh - var(--garden-header-height, 6rem) - 7.8rem)), 49rem);
         aspect-ratio: 1;
         flex: none;
         transition: transform var(--globe-transition, 500ms) ease-in-out,
@@ -364,6 +415,12 @@
         border-radius: .42rem .56rem .4rem .35rem;
         box-shadow: 0 2px 0 #46335288, 0 3px 6px #30234244;
         background: var(--garden-cream);
+      }
+      .garden-globe-label small {
+        display: block;
+        font: 600 .72rem/1.2 var(--font-body);
+        color: #635032;
+        margin-top: .14rem;
       }
       .garden-globe-label:hover span { border-color: var(--garden-deep); }
       .garden-globe-controls { display: grid; justify-items: center; gap: .38rem; }
@@ -523,7 +580,7 @@
         .garden-view-controls { gap: .28rem; }
         .garden-view-controls .garden-switch { padding-inline: .42rem; font-size: .76rem !important; }
         .garden-list { padding-top: 8rem; }
-        .garden-scene { height: max(655px, 100svh); }
+        .garden-scene { height: max(655px, 100svh, calc(var(--garden-header-height, 9rem) + 32rem)); }
         .garden-home { gap: .12rem; }
         .garden-home svg { width: 18px; height: 18px; }
         .garden-switch[data-layer]::before { margin-right: .23rem; }
@@ -636,13 +693,47 @@
       .garden-bed-neighbors { display: flex; gap: .5rem; }
       .garden-bed-heading {
         display: flex;
-        align-items: baseline;
-        gap: .45rem 1.2rem;
         flex-wrap: wrap;
-        margin: 1.25rem 0 .8rem;
+        align-items: center;
+        gap: .6rem 1rem;
+        margin: .65rem 0 1rem;
+        padding: .7rem 1rem;
+        background:
+          radial-gradient(ellipse at 14% 130%, transparent 46%, #c58b4526 47%, transparent 49%),
+          repeating-linear-gradient(178deg, #a7662310 0 1px, transparent 2px 10px),
+          linear-gradient(105deg, #f7d69c, #fff2cd 48%, #ffe5af);
+        border: 2px solid #986336;
+        border-radius: 1rem .55rem .85rem .48rem;
+        box-shadow: inset 0 2px #fff6d2, 0 3px #76462d;
+        color: #402e2b;
       }
-      .garden-bed-heading h3 { font-size: clamp(1.55rem, 3.2vw, 2.4rem); font-family: var(--font-heading); }
-      .garden-bed-heading span { font-size: .9rem; }
+      .garden-sign-title { display: flex; align-items: center; gap: .6rem; flex: 1 1 15rem; }
+      #garden-sign-art { width: 3.6rem; flex: none; transform: rotate(-8deg); }
+      .garden-bed-heading h3 { font: 800 clamp(1.3rem, 2.2vw, 1.9rem)/1.1 var(--font-heading); }
+      .garden-sign-stats {
+        display: grid;
+        grid-template-columns: auto auto auto auto;
+        gap: .5rem;
+        flex: 2 1 36rem;
+        margin: 0;
+      }
+      .garden-sign-stats div {
+        display: flex;
+        flex-direction: column-reverse;
+        justify-content: end;
+        padding-inline-start: .75rem;
+        border-left: 1px solid #95643555;
+      }
+      .garden-sign-stats dt { font: 600 .83rem/1.2 var(--font-body); }
+      .garden-sign-stats dd { margin: 0; font: 800 1.25rem/1.4 var(--font-heading); }
+      #garden-soon-count { color: #9d381c; }
+      @media (max-width: 690px) {
+        .garden-bed-heading { padding: .55rem .65rem; }
+        #garden-sign-art { width: 2.3rem; }
+        .garden-sign-stats { grid-template-columns: 1fr 1.15fr; }
+        .garden-sign-stats dd { font-size: 1.04rem; }
+        .garden-sign-stats div { padding-inline-start: .38rem; }
+      }
       .garden-bed-view:has([data-bed-3d]) { padding-top: calc(var(--garden-header-height, 6rem) + clamp(1.1rem, 3vw, 2.4rem)); }
       .garden-bed-scene {
         display: grid;
@@ -759,6 +850,21 @@
       .garden-bed-date-heading { color: var(--garden-deep); font: 700 .8rem/1.25 var(--font-body); }
       .garden-bed-date-entries { display: flex; flex: 1 1 17rem; flex-wrap: wrap; gap: .28rem; min-width: 0; }
       .garden-bed-date-entries .garden-switch { padding-inline: .55rem; }
+      @media (max-width: 590px) {
+        .garden-bed-date-strip { gap: .25rem; padding: .4rem; }
+        .garden-bed-date-entries .garden-switch { flex-grow: 1; padding-inline: .32rem; }
+      }
+      .garden-bed-date-entries .garden-switch::before {
+        content: "";
+        display: inline-block;
+        width: .82rem;
+        height: .82rem;
+        background: var(--band);
+        border: 1px solid #39243177;
+        border-radius: 55% 12% 55% 12%;
+        vertical-align: middle;
+        margin-right: .28rem;
+      }
       .garden-bed-date-entries .garden-switch[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .2em; }
       @media (max-width: 590px) {
         .garden-bed-scene[data-camera-mode="overview"] .garden-bed-tools { justify-content: flex-start; }
@@ -858,6 +964,7 @@
       .garden-plant-card { content-visibility: auto; contain-intrinsic-block-size: auto 171px; }
       .garden-plant-card.is-dim, .garden-list-row.is-dim { opacity: .38; }
       .garden-bed-plant {
+        position: relative;
         display: grid;
         grid-template-rows: 87px auto auto;
         justify-items: center;
@@ -1184,12 +1291,18 @@
             <h2 id="garden-title">Arden's Grants Garden</h2>
             <span class="garden-season" id="garden-season"></span>
           </div>
-          <div class="garden-view-controls" role="group" aria-label="Garden view and layers">
-            <button class="garden-switch" type="button" data-view="garden" aria-controls="garden-scene" aria-pressed="true">Garden</button>
-            <button class="garden-switch" type="button" data-view="list" aria-controls="garden-list" aria-pressed="false">List</button>
-            <button class="garden-switch" type="button" data-layer="funding" aria-pressed="true">Funding</button>
-            <button class="garden-switch" type="button" data-layer="research" aria-pressed="true">Research</button>
-            <button class="garden-switch garden-home" id="garden-home" type="button" aria-label="Home, saved grants" aria-haspopup="dialog">Home</button>
+          <div class="garden-view-panel">
+            <div class="garden-view-controls" role="group" aria-label="Garden view and layers">
+              <button class="garden-switch" type="button" data-view="garden" aria-controls="garden-scene" aria-pressed="true">Garden</button>
+              <button class="garden-switch" type="button" data-view="list" aria-controls="garden-list" aria-pressed="false">List</button>
+              <button class="garden-switch" type="button" data-layer="funding" aria-label="Funding water" aria-pressed="true">Water</button>
+              <button class="garden-switch" type="button" data-layer="research" aria-label="Research sunlight" aria-pressed="true">Sunlight</button>
+              <button class="garden-switch garden-home" id="garden-home" type="button" aria-label="Home, saved grants" aria-haspopup="dialog">Home</button>
+            </div>
+            <div class="garden-highlight">
+              <select id="garden-focus" aria-label="Highlight grants" aria-describedby="garden-focus-key"></select>
+              <span id="garden-focus-key" role="status"></span>
+            </div>
           </div>
         </header>
         <div class="garden-scene" id="garden-scene" data-funding="true">
@@ -1209,7 +1322,7 @@
               <div class="garden-globe-labels" id="garden-globe-labels" role="group" aria-label="Beds facing you"></div>
             </div>
             <div class="garden-globe-controls">
-              <p id="garden-globe-help">Drag or use the arrow keys. Select a bed to explore.</p>
+              <p id="garden-globe-help">Soon = due within 45 days. Drag or use arrows.</p>
               <div class="garden-globe-actions">
                 <div class="garden-globe-turns" role="group" aria-label="Turn the globe">
                   <button type="button" class="garden-switch" data-globe-turn="left" aria-label="Turn left">←</button>
@@ -1239,8 +1352,16 @@
             </div>
           </nav>
           <div class="garden-bed-heading">
-            <h3 id="garden-bed-heading" tabindex="-1"></h3>
-            <span id="garden-selected-count"></span>
+            <div class="garden-sign-title">
+              <svg id="garden-sign-art" viewBox="-65 -116 130 122" aria-hidden="true"></svg>
+              <h3 id="garden-bed-heading" tabindex="-1"></h3>
+            </div>
+            <dl class="garden-sign-stats">
+              <div><dt>Open</dt><dd id="garden-selected-count"></dd></div>
+              <div><dt>Due within 45 days</dt><dd id="garden-soon-count"></dd></div>
+              <div><dt>Next deadline</dt><dd id="garden-next-date"></dd></div>
+              <div><dt>With funding cap</dt><dd id="garden-ceiling-count"></dd></div>
+            </dl>
           </div>
           <p id="garden-empty-bed" hidden>No open opportunities in this bed.</p>
           <div class="garden-bed-scene" id="garden-bed-scene" hidden>
@@ -1248,12 +1369,18 @@
               <div class="garden-bed-stage">
                 <canvas class="garden-bed-canvas" id="garden-bed-canvas" tabindex="0"
                   aria-label="3D topic bed" aria-describedby="garden-bed-turn-help garden-bed-preview-help"></canvas>
+                <div id="garden-visitors"></div>
                 <div class="garden-bed-deadline-signs" id="garden-bed-deadline-signs" aria-hidden="true" hidden>
                   <svg class="garden-bed-sign-leaders" id="garden-bed-sign-leaders"></svg>
                 </div>
                 <div class="garden-bed-plant-label" id="garden-bed-plant-label" data-pin aria-hidden="true" hidden></div>
                 <button class="garden-switch garden-bed-walk-toggle garden-bed-full-view" id="garden-bed-full-view"
                   type="button" aria-controls="garden-bed-canvas" hidden>Full bed</button>
+              </div>
+              <div class="garden-bed-date-strip" id="garden-bed-date-strip" role="group"
+                aria-labelledby="garden-bed-date-heading" hidden>
+                <span class="garden-bed-date-heading" id="garden-bed-date-heading">Deadline terraces</span>
+                <div class="garden-bed-date-entries" id="garden-bed-date-entries"></div>
               </div>
               <div class="garden-bed-tools">
                 <p id="garden-bed-turn-help"><span id="garden-bed-drag-hint">Drag to turn.</span><span class="garden-bed-key-hint"> Arrow keys work too.</span></p>
@@ -1275,11 +1402,6 @@
                   <span id="garden-bed-walk-stop" role="status"></span>
                   <button class="garden-switch" id="garden-bed-walk-forward" type="button" aria-label="Next stop">Next</button>
                 </div>
-              </div>
-              <div class="garden-bed-date-strip" id="garden-bed-date-strip" role="group"
-                aria-labelledby="garden-bed-date-heading" hidden>
-                <span class="garden-bed-date-heading" id="garden-bed-date-heading">Deadline terraces</span>
-                <div class="garden-bed-date-entries" id="garden-bed-date-entries"></div>
               </div>
             </div>
             <aside class="garden-bed-inspector" aria-label="Grant preview">
@@ -1325,7 +1447,7 @@
           <span class="lg-pale">Pale = neutral score, thin research evidence</span>
         </div>
         <p class="bed-count" id="bed-count"></p>
-        <p class="sample-note">These <span id="garden-plot-total"></span> plots use the <time id="garden-feed-date"></time> feed snapshot from <code id="garden-source-file"></code>. The November 18 feed figures were 786 opportunities, 165 with confirmed research links.</p>
+        <p class="sample-note">These <span id="garden-plot-total"></span> plots use the <time id="garden-feed-date"></time> feed snapshot from <code id="garden-source-file"></code>. Open counts include rolling deadlines and dates from today onward (UTC). Passed and unstated deadlines stay visible in their own terraces.</p>
         <p class="sample-note">Beds group grants by topic using their published title and synopsis. Other opportunities holds grants without a clear topic match.</p>
       </div>
       <dialog class="garden-detail" id="garden-detail" aria-labelledby="garden-detail-heading">
@@ -1370,7 +1492,7 @@
         </div>
       </div>
       <div class="stat-strip" role="list" aria-label="Feed facts">
-        <div class="stat" role="listitem"><b>786</b><span>open opportunities in the current feed</span></div>
+        <div class="stat" role="listitem"><b id="garden-open-total">—</b><span>open opportunities in the garden</span></div>
         <div class="stat" role="listitem"><b>Daily</b><span>rebuilt every morning, 06:00 UTC</span></div>
         <div class="stat" role="listitem"><b>3 sources</b><span>Grants.gov · NIH RePORTER · OpenAlex</span></div>
         <div class="stat" role="listitem"><b>4 tools</b><span>search · full record · links · gap analysis</span></div>
@@ -1544,7 +1666,7 @@
       <div class="wrap">
         <div class="final-cta">
           <h2>Your next grant is already growing.</h2>
-          <p>786 opportunities are in today's feed, scored and linked before you've had coffee. Give your assistant the garden instead of the weed patch.</p>
+          <p>Explore the daily feed of scored and linked opportunities. Give your assistant the garden instead of the weed patch.</p>
           <div class="cta-row" style="justify-content:center">
             <a class="btn btn-gold" href="https://maxxster50.gumroad.com/l/uolxxa">Get the MCP Pass — $99 one-time</a>
             <a class="btn btn-ghost" href="#garden">Back to the garden ↑</a>
@@ -2645,9 +2767,10 @@ function renderGardenField({ beds, layout, aspect }) {
 }
 
         async function startGarden() {
-          const [{ openGardenFeed }, { namedGardenCrops, namedCropDefinitions }, { makeDeadlinePath }] = await Promise.all([
+          const [{ openGardenFeed }, { namedGardenCrops, namedCropDefinitions }, { makeDeadlinePath, deadlineBand }] = await Promise.all([
             import("./garden-data.js"), import("./garden-named-crops.js"), import("./garden-deadline-path.js")
           ]);
+          const { views, visitor, icon } = await import("./garden-highlights.js");
           const snapshot = await openGardenFeed();
           const motion = {
             arrival: { stagger: 500 },
@@ -2708,7 +2831,7 @@ function renderGardenField({ beds, layout, aspect }) {
           const nextButton = byId("garden-bed-next");
           const reduce = matchMedia("(prefers-reduced-motion: reduce)");
           const compact = matchMedia("(max-width: 720px)");
-          const dayMs = 86400000;
+          const gardenNow = Date.now();
           const dateFormat = new Intl.DateTimeFormat("en-US", {
             month: "short", day: "numeric", year: "numeric", timeZone: "UTC"
           });
@@ -2735,10 +2858,8 @@ function renderGardenField({ beds, layout, aspect }) {
           function classify(record) {
             const awards = record.linked_awards?.length ?? record.linked_award_count;
             const papers = record.linked_papers?.length ?? record.linked_paper_count;
-            const days = record.deadline_parsed
-              ? Math.floor(Date.parse(record.deadline_parsed) / dayMs) - Math.floor(Date.now() / dayMs)
-              : Infinity;
-            const bloom = days >= 0 && days <= 45;
+            const band = deadlineBand(record, gardenNow);
+            const bloom = band === "urgent" || band === "soon";
             const neutral = record.score_evidence_status === "insufficient_data_neutral_placeholder";
             let crop = "healthy";
             // The feed uses five linked awards as its minimum awards evidence threshold.
@@ -2746,7 +2867,7 @@ function renderGardenField({ beds, layout, aspect }) {
             else if (awards && record.novelty_score < 40 && record.gap_score < 40) crop = "corn";
             else if (record.momentum_score >= 70 && bloom) crop = "pumpkin";
             else if (awards && papers && record.growth_score >= 70) crop = "orchard";
-            return { crop, score: record.gap_score, neutral, bloom, awards, papers };
+            return { crop, score: record.gap_score, neutral, bloom, awards, papers, band };
           }
 
           const beds = snapshot.beds.map((bed, index) => ({
@@ -2756,7 +2877,6 @@ function renderGardenField({ beds, layout, aspect }) {
               record, bedIndex: index, namedCrop: namedGardenCrops[bed.id], ...classify(record)
             }))
           }));
-          const undatedDeadlines = new Map();
           const sourceOrder = slot => snapshot.sourceOrder.get(slot.record.opportunity_id);
           for (const bed of beds) {
             // Neutral-only beds use their first plant as the artistic landmark.
@@ -2766,13 +2886,7 @@ function renderGardenField({ beds, layout, aspect }) {
             }
             if (strongest) strongest.elephant = true;
             // Bed assignments are score-ranked. Keep the published order for tied deadlines.
-            bed.deadlinePath = makeDeadlinePath(bed.slots.slice().sort((a, b) => sourceOrder(a) - sourceOrder(b)));
-            for (const terrace of bed.deadlinePath.terraces) {
-              const label = terrace.id === "rolling" ? "Rolling" : terrace.id === "unstated" ? "Unstated" : null;
-              if (label) {
-                for (const slot of terrace.slots) undatedDeadlines.set(slot.record.opportunity_id, label);
-              }
-            }
+            bed.deadlinePath = makeDeadlinePath(bed.slots.slice().sort((a, b) => sourceOrder(a) - sourceOrder(b)), gardenNow);
           }
           const slots = beds.flatMap(bed => bed.slots);
           const slotById = new Map(slots.map(slot => [slot.record.opportunity_id, slot]));
@@ -2812,17 +2926,21 @@ function renderGardenField({ beds, layout, aspect }) {
           } catch {
             // Saved grants stay available for this visit when storage is blocked.
           }
+          byId("garden-sign-art").innerHTML = gardenElephantToothpasteArt(gardenPaint);
           homeButton.innerHTML = gardenHouseIcon() + "Home";
 
-          const deadlineText = record => undatedDeadlines.get(record.opportunity_id) ||
-            (record.deadline_parsed ? dateFormat.format(new Date(record.deadline_parsed)) : "Unstated");
           const scoreText = slot => slot.neutral ? "Neutral" : String(slot.score);
           const titleText = slot => slot.record.title_normalized;
+          function deadlineText(record) {
+            const band = slotById.get(record.opportunity_id)?.band;
+            if (band === "rolling") return "Rolling";
+            if (band === "unstated") return "Unstated";
+            return (band === "past" ? "Passed · " : "") + dateFormat.format(new Date(record.deadline_parsed));
+          }
           function previewDeadline(slot) {
-            const deadline = deadlineText(slot.record);
-            if (deadline === "Rolling") return "Rolling deadline";
-            if (deadline === "Unstated") return "Deadline unstated";
-            return "Closes " + deadline;
+            if (slot.band === "rolling") return "Rolling deadline";
+            if (slot.band === "unstated") return "Deadline unstated";
+            return (slot.band === "past" ? "" : "Closes ") + deadlineText(slot.record);
           }
           const previewText = slot => titleText(slot) + " — " + previewDeadline(slot) +
             (slot.neutral ? " — Neutral score" : "");
@@ -2831,6 +2949,7 @@ function renderGardenField({ beds, layout, aspect }) {
           byId("garden-feed-date").dateTime = snapshot.feed_generated_at;
           byId("garden-feed-date").textContent = feedDateFormat.format(feedDate);
           byId("garden-plot-total").textContent = snapshot.record_count;
+          byId("garden-open-total").textContent = beds.reduce((sum, bed) => sum + bed.deadlinePath.openCount, 0);
           byId("garden-source-file").textContent = snapshot.source_file;
           back.innerHTML = gardenLandscape();
           const weather = createGardenMotion({
@@ -2955,19 +3074,33 @@ function renderGardenField({ beds, layout, aspect }) {
             society: "Social science", capacity: "Research hubs", diplomacy: "Diplomacy", other: "Other grants"
           };
 
+          const bedSummary = bed => bed.topic + ", " + bed.deadlinePath.openCount +
+            " open, " + bed.deadlinePath.closingCount + " due within 45 days";
+
+          const focusSelect = byId("garden-focus");
+          const visitorLayer = byId("garden-visitors");
+          const visitorNodes = new Map();
+          for (const [key, view] of Object.entries(views)) focusSelect.add(new Option(view.name, key));
+          focusSelect.addEventListener("change", () => {
+            applyFilters();
+            if (bedGrantSelect.value) preview3dGrant(bedGrantSelect.value);
+          });
+
           const globeLabels = new Map(beds.map(bed => {
             const label = shortBedLabels[bed.id] || bed.topic;
             const button = document.createElement("button");
             button.type = "button";
             button.className = "garden-globe-label";
             button.dataset.openBed = bed.id;
-            button.setAttribute("aria-label", bed.topic);
+            button.setAttribute("aria-label", bedSummary(bed));
             button.setAttribute("aria-controls", bedView.id);
-            button.innerHTML = "<span>" + escape(label) + "</span>";
+            const { openCount, closingCount } = bed.deadlinePath;
+            const counts = openCount + " open · " + closingCount + " soon";
+            button.innerHTML = "<span>" + escape(label) + "<small></small></span>";
             button.hidden = true;
             globeTargets.append(button);
             globeSelect.add(new Option(bed.topic, bed.id));
-            return [bed.id, { button, width: label.length * 7 + 20 }];
+            return [bed.id, { button, width: Math.max(label.length * 8, counts.length * 6.1) + 17 }];
           }));
 
           function placeGlobeLabels(markers) {
@@ -3010,7 +3143,11 @@ function renderGardenField({ beds, layout, aspect }) {
           }
 
           function gardenWeatherLayers() {
-            return { funding: landing.dataset.funding === "true", research: landing.dataset.research === "true" };
+            return {
+              funding: landing.dataset.funding === "true",
+              research: landing.dataset.research === "true",
+              flow: focusSelect.value === "funding"
+            };
           }
 
           async function loadGlobe() {
@@ -3023,7 +3160,7 @@ function renderGardenField({ beds, layout, aspect }) {
               });
               scene.dataset.globe = "";
               globe.setWeather(gardenWeatherLayers());
-              globe.setMinimumScore(minimumGap);
+              applyFilters();
               applyVisibility();
             } catch {
               flatGarden();
@@ -3035,26 +3172,121 @@ function renderGardenField({ beds, layout, aspect }) {
             const label = field ? gardenBedKeeperIcon() +
               '<span class="garden-choice-full">' + escape(bed.topic) + '</span>' +
               '<span class="garden-choice-short">' + escape(shortBedLabels[bed.id] || bed.topic) + '</span>'
-              : escape(bed.topic) + '<span class="garden-choice-count">' + bed.slots.length + '</span>';
+              : escape(bed.topic) + '<span class="garden-choice-count">' + bed.deadlinePath.openCount + ' open</span>';
             return '<button type="button" class="' + className + '" data-open-bed="' + bed.id +
-              '" aria-label="' + escape(field ? bed.topic : bed.topic + ", " + bed.slots.length + " open opportunities") +
+              '" aria-label="' + escape(bedSummary(bed)) +
               '" aria-controls="garden-bed-view"><span class="garden-choice-label">' + label + '</span></button>';
+          }
+
+          function placeVisitors(points) {
+            const seen = new Set();
+            const used = [];
+            for (const { id, x, y } of points) {
+              const node = visitorNodes.get(id);
+              if (!node || used.some(p => Math.hypot(x - p.x, y - p.y) < 20)) continue;
+              const size = node.size;
+              node.style.transform = `translate(${Math.round(x - size / 2)}px, ${Math.max(2, Math.round(y - size - 2))}px)`;
+              used.push({ x, y });
+              seen.add(id);
+            }
+            for (const [id, node] of visitorNodes) node.hidden = !seen.has(id);
+          }
+
+          function updateVisitors(mode, matches) {
+            visitorNodes.clear();
+            visitorLayer.replaceChildren();
+            if (bedScene.hidden) return;
+            for (const slot of currentBed.slots) {
+              if (!matches(slot)) continue;
+              const kind = visitor(mode, slot, savedIds);
+              if (!kind) continue;
+              const node = document.createElement("button");
+              node.type = "button";
+              node.tabIndex = -1;
+              node.setAttribute("aria-label", previewText(slot));
+              node.addEventListener("click", () => {
+                select3dGrant(slot.record.opportunity_id);
+                openDetail(slot, bedCanvas);
+              });
+              node.innerHTML = icon(kind);
+              node.hidden = true;
+              node.size = kind === "drop"
+                ? Math.min(30, Math.max(13, 13 + 4 * Math.log10(slot.record.award_amount_parsed.ceiling / 10000)))
+                : kind === "flower" ? 17 : 24;
+              node.style.setProperty("--size", node.size + "px");
+              node.style.setProperty("--delay", -visitorNodes.size * .37 + "s");
+              visitorNodes.set(slot.record.opportunity_id, node);
+              visitorLayer.append(node);
+            }
           }
 
           function applyFilters() {
             const visibleRecords = currentBed ? currentBed.slots : slots;
-            const matches = slot => minimumGap === 0 || (!slot.neutral && slot.score >= minimumGap);
-            byId("bed-count").textContent = "Showing " + visibleRecords.filter(matches).length +
-              " of " + visibleRecords.length + " open opportunities · Bed: " +
+            const mode = focusSelect.value;
+            const view = views[mode];
+            const matches = slot => view.matches(slot, savedIds) &&
+              (!minimumGap || !slot.neutral && slot.score >= minimumGap);
+            const count = visibleRecords.filter(matches).length;
+            const key = byId("garden-focus-key");
+            if (mode === "all") {
+              key.innerHTML = "<span>" + icon("butterfly") + " New</span> <span>" +
+                icon("bee") + " 5+ papers</span> <span>" + icon("firefly") + " Saved</span>";
+            } else {
+              const hint = mode === "arrivals" ? "New to the " + dateFormat.format(feedDate) + " feed" : view.hint;
+              key.textContent = count + " · " + hint;
+              if (!count && mode === "saved" && !savedIds.size) key.textContent = "Open a grant and save it to attract fireflies.";
+            }
+            for (const bed of beds) {
+              const label = globeLabels.get(bed.id);
+              const matching = bed.slots.filter(matches);
+              // A saved plant takes priority over other visitors on the shared bed label.
+              const first = matching.find(slot => savedIds.has(slot.record.opportunity_id))
+                || matching.find(slot => slot.record.feed_debut)
+                || matching.find(slot => visitor(mode, slot, savedIds));
+              const kind = first && visitor(mode, first, savedIds);
+              const { openCount, closingCount } = bed.deadlinePath;
+              const counts = mode === "all" ? openCount + " open · " + closingCount + " soon"
+                : matching.length + " of " + bed.slots.length;
+              label.button.querySelector("small").textContent = counts;
+              label.button.querySelector("svg")?.remove();
+              if (kind) label.button.insertAdjacentHTML("beforeend", icon(kind));
+              label.button.toggleAttribute("data-match", mode !== "all" && !!matching.length);
+              label.button.toggleAttribute("data-empty", mode !== "all" && !matching.length);
+              const description = mode === "all" ? bedSummary(bed) : bed.topic + ", " + counts + " match " + view.name;
+              label.button.setAttribute("aria-label", description);
+              globeSelect.options[bed.index + 1].textContent = bed.topic + " · " + counts;
+              const flatButton = fieldButtons[bed.index];
+              flatButton.setAttribute("aria-label", description);
+              flatButton.querySelector(".garden-visitor")?.remove();
+              if (kind && !globe) flatButton.querySelector(".garden-choice-label").insertAdjacentHTML("afterbegin", icon(kind));
+              const item = list.querySelector('[data-open-bed="' + bed.id + '"]');
+              item.querySelector(".garden-choice-count").textContent = mode === "all" ? openCount + " open" : counts;
+              item.setAttribute("aria-label", description);
+            }
+            byId("bed-count").textContent = "Showing " + count +
+              " of " + visibleRecords.length + " listings · Bed: " +
               (currentBed ? currentBed.topic : "Whole garden") + " · Min gap score " + minimumGap;
             for (const marker of map.querySelectorAll("[data-opportunity-id]")) {
               marker.classList.toggle("is-dim", !matches(slotById.get(marker.dataset.opportunityId)));
             }
             for (const row of bedView.querySelectorAll("[data-record-row]")) {
-              row.classList.toggle("is-dim", !matches(slotById.get(row.dataset.recordRow)));
+              const slot = slotById.get(row.dataset.recordRow);
+              row.classList.toggle("is-dim", !matches(slot));
+              row.querySelector(".garden-visitor")?.remove();
+              const kind = matches(slot) && visitor(mode, slot, savedIds);
+              if (kind) row.querySelector("button").insertAdjacentHTML("afterbegin", icon(kind));
             }
-            globe?.setMinimumScore(minimumGap);
-            bed3d?.setMinimumScore(minimumGap);
+            if (currentBed && !bedScene.hidden) {
+              for (const option of bedGrantSelect.options) {
+                const slot = slotById.get(option.value);
+                if (slot) option.textContent = (mode !== "all" && matches(slot) ? "★ " : "") + titleText(slot);
+              }
+            }
+            const highlights = mode === "all" ? null : new Set(slots.filter(matches).map(s => s.record.opportunity_id));
+            updateVisitors(mode, matches);
+            globe?.setMinimumScore(minimumGap, highlights);
+            bed3d?.setMinimumScore(minimumGap, highlights, new Set(visitorNodes.keys()));
+            bed3d?.setWeather(gardenWeatherLayers());
           }
 
           function preview3dGrant(id) {
@@ -3062,7 +3294,12 @@ function renderGardenField({ beds, layout, aspect }) {
             if (slot) {
               bedPreviewTitle.textContent = titleText(slot);
               const deadline = previewDeadline(slot);
-              bedPreviewFacts.textContent = deadline + (slot.neutral ? " · Neutral score" : "");
+              const facts = [deadline];
+              if (slot.record.feed_debut) facts.push("New in this feed");
+              if (focusSelect.value === "funding") facts.push(amountText(slot.record.award_amount_parsed));
+              if (focusSelect.value === "research") facts.push(slot.papers + " papers", slot.awards + " prior awards");
+              facts.push(slot.neutral ? "Neutral score" : "Gap " + slot.score);
+              bedPreviewFacts.textContent = facts.join(" · ");
             }
             setGrantNotice(bedPreviewSource, id === bedGrantSelect.value ? slot?.record : null);
             bedPreviewHelp.hidden = Boolean(slot);
@@ -3097,11 +3334,12 @@ function renderGardenField({ beds, layout, aspect }) {
           }
 
           function prepareDeadlineNavigation(path) {
-            bedDateEntries.replaceChildren(...path.terraces.map(({ id, label }) => {
+            bedDateEntries.replaceChildren(...path.terraces.map(({ id, label, color }) => {
               const button = document.createElement("button");
               button.className = "garden-switch";
               button.type = "button";
               button.dataset.dateTerrace = id;
+              button.style.setProperty("--band", color);
               button.textContent = label;
               button.setAttribute("aria-controls", bedCanvas.id);
               button.setAttribute("aria-pressed", "false");
@@ -3111,12 +3349,13 @@ function renderGardenField({ beds, layout, aspect }) {
             const signs = [];
             const leaders = [];
             if (path.terraces.length) {
-              for (const { id, label } of [...path.terraces, { id: "entrance", label: "Entrance" }]) {
+              for (const { id, label, color } of [...path.terraces, { id: "entrance", label: "Entrance" }]) {
                 const sign = document.createElement("span");
                 const leader = document.createElementNS("http://www.w3.org/2000/svg", "line");
                 sign.className = "garden-bed-deadline-sign";
                 sign.dataset.deadlineSign = id;
                 sign.textContent = label;
+                if (color) sign.style.borderLeft = "6px solid " + color;
                 sign.hidden = true;
                 leader.setAttribute("hidden", "");
                 signs.push(sign);
@@ -3198,7 +3437,12 @@ function renderGardenField({ beds, layout, aspect }) {
                 entry.width = sign.offsetWidth;
                 entry.height = sign.offsetHeight;
               }
-              const best = clearSignBox(marker, entry, width, height, placed, crowns);
+              const overview = bedScene.dataset.cameraMode === "overview";
+              const anchor = overview ? {
+                x: marker.x > width / 2 ? width - entry.width / 2 - 12 : entry.width / 2 + 12,
+                y: marker.y + entry.height / 2,
+              } : marker;
+              const best = clearSignBox(anchor, entry, width, height, placed, crowns);
               sign.hidden = !best;
               if (!best) {
                 leader.setAttribute("hidden", "");
@@ -3247,7 +3491,7 @@ function renderGardenField({ beds, layout, aspect }) {
             const walking = index >= 0;
             bedScene.dataset.cameraMode = walking ? "walk" : "overview";
             bedDateStrip.hidden = walking || !bedDateEntries.childElementCount;
-            bedDeadlineSigns.hidden = !walking;
+            bedDeadlineSigns.hidden = false;
             bedWalkToggle.hidden = !count || walking;
             updateFullBedButton();
             bedWalkToggle.setAttribute("aria-expanded", String(walking));
@@ -3271,6 +3515,7 @@ function renderGardenField({ beds, layout, aspect }) {
               bed3d = createGardenBed3D({
                 canvas: bedCanvas, paint: gardenPaint,
                 onAnchor: placeBedPlantLabel,
+                onVisitors: placeVisitors,
                 onTerraces: placeDeadlineSigns,
                 onOverviewTerrace: showOverviewTerrace,
                 onWalk: showBedWalk,
@@ -3336,7 +3581,12 @@ function renderGardenField({ beds, layout, aspect }) {
               const next = beds[(currentBed.index + 1) % beds.length];
               bedView.dataset.bed = currentBed.id;
               bedHeading.textContent = currentBed.topic;
-              byId("garden-selected-count").textContent = currentBed.slots.length + " open opportunities";
+              const summary = currentBed.deadlinePath;
+              byId("garden-selected-count").textContent = summary.openCount;
+              byId("garden-soon-count").textContent = summary.closingCount;
+              byId("garden-next-date").textContent = summary.nextDeadline
+                ? dateFormat.format(new Date(summary.nextDeadline)) : "None dated";
+              byId("garden-ceiling-count").textContent = summary.ceilingCount;
               previousButton.setAttribute("aria-label", "Previous bed, " + previous.topic);
               nextButton.setAttribute("aria-label", "Next bed, " + next.topic);
               if (renderedBed && detail.open && trigger?.classList.contains("garden-bed-plant")) trigger = bedCanvas;
@@ -3693,6 +3943,7 @@ function renderGardenField({ beds, layout, aspect }) {
               // The in-memory set keeps the current session usable.
             }
             syncSavedButton();
+            applyFilters();
           });
 
           function renderDetail(slot) {

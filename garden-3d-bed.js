@@ -196,6 +196,7 @@ export function createGardenBed3D({
   canvas,
   paint = {},
   onAnchor = () => {},
+  onVisitors = () => {},
   onTerraces = () => {},
   onHover = () => {},
   onSelect = () => {},
@@ -256,6 +257,8 @@ export function createGardenBed3D({
   let selectedPlant = null;
   let weather = { funding: true, research: true };
   let minimum = 0;
+  let highlightedIds;
+  let visitorIds;
   let width = 0;
   let height = 0;
   let pixelRatio = 0;
@@ -403,7 +406,7 @@ export function createGardenBed3D({
     layout = next;
     layout.plotGroup.visible = true;
     selectPlant(id);
-    layout.crop.setMinimumScore(minimum);
+    layout.crop.setMinimumScore(minimum, highlightedIds);
     layout.wet.visible = Boolean(weather.funding);
   }
 
@@ -582,6 +585,7 @@ export function createGardenBed3D({
       lastSwayAt = now;
     }
     if (sceneChanged || swaying) {
+      layout.wet.userData.flowTime.value = weather.flow ? (swaying ? swayElapsed : 0) : -1;
       layout.sway.update(swaying ? swayElapsed : 0, selectedPlant?.id);
       try {
         renderer.render(scene, camera);
@@ -591,6 +595,17 @@ export function createGardenBed3D({
       }
     }
     if (sceneChanged) {
+      const visitors = [];
+      if (visitorIds && !walkTravel && !orbitTurn && !walkLens) {
+        for (const id of visitorIds) {
+          const pick = layout.byId.get(id);
+          if (!pick) continue;
+          const tip = layout.sway.point(pick, 1, crownPoint);
+          const projection = project(tip);
+          if (crownVisible(tip, projection)) visitors.push({ id, ...projection });
+        }
+      }
+      onVisitors(visitors);
       Object.assign(canvas.dataset, {
         renderer: "webgl", bed: bed.id, plantCount: String(layout.picks.length),
         terraceCount: String(bed.deadlinePath.terraces.length),
@@ -601,7 +616,14 @@ export function createGardenBed3D({
         terraceFocus: overviewReturnPose ? activeTerrace : "",
         triangles: String(renderer.info.render.triangles), drawCalls: String(renderer.info.render.calls),
       });
-      if (walkStop < 0 || walkTravel || walkLens) onTerraces([]);
+      if (walkStop < 0) {
+        // Use the margins beside the globe only when there is room for full labels.
+        const showBands = width - height >= 260 && !overviewReturnPose && !orbitTurn;
+        const signs = showBands ? layout.markers
+          .filter(marker => marker.id !== "entrance")
+          .map(({ id, point }) => ({ id, ...project(point) })) : [];
+        onTerraces(signs);
+      } else if (walkTravel || walkLens) onTerraces([]);
       else {
         const marked = layout.markers.filter(marker => marker.id === layout.walkStops[walkStop].markerId);
         const signs = marked.map(({ id, point }) => ({ id, ...project(point) })).filter(point => point.inDepth);
@@ -854,9 +876,11 @@ export function createGardenBed3D({
       }
     },
     setWeather,
-    setMinimumScore(value) {
+    setMinimumScore(value, highlights, visitors) {
+      highlightedIds = highlights;
+      visitorIds = visitors;
       minimum = value;
-      layout?.crop.setMinimumScore(value);
+      layout?.crop.setMinimumScore(value, highlights);
       requestFrame();
     },
     setSelection(id) {

@@ -465,16 +465,17 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCropPresence = cropPresence;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vCropPresence;")
-      .replace("#include <alphatest_fragment>", `#include <alphatest_fragment>
-        if (vCropPresence < .999) {
-          float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-          if (grain > vCropPresence) discard;
-        }`)
       .replace("#include <opaque_fragment>", `
         // A narrow ink edge separates overlapping lobes, even as the plant turns.
         float facing = abs(dot(normal, normalize(vViewPosition)));
         float ink = 1.0 - smoothstep(.08, .42, facing);
         outgoingLight = mix(outgoingLight * 1.12, vec3(.032, .014, .060), ink * .66);
+        if (vCropPresence < 1.0) {
+          float gray = dot(outgoingLight, vec3(.21, .72, .07));
+          outgoingLight = mix(vec3(gray), outgoingLight, .28) * vCropPresence;
+        } else if (vCropPresence > 1.0) {
+          outgoingLight += diffuseColor.rgb * .35;
+        }
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => "arden-radial-crop-presence";
@@ -615,11 +616,13 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
   return {
     picks,
     layouts,
-    setMinimumScore(value) {
+    setMinimumScore(value, highlights) {
       const minimum = Math.max(0, Number(value) || 0);
       for (const { entries, presence } of installed) {
         entries.forEach((entry, index) => {
-          presence.setX(index, !minimum || !entry.neutral && entry.score >= minimum ? 1 : .31);
+          const matches = (!minimum || !entry.neutral && entry.score >= minimum)
+            && (!highlights || highlights.has(entry.recordId));
+          presence.setX(index, matches ? (highlights ? 1.35 : 1) : .23);
         });
         presence.needsUpdate = true;
       }

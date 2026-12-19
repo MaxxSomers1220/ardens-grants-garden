@@ -106,6 +106,9 @@ def _index_record(record, generated_at, number):
     except (AttributeError, KeyError, StopIteration, TypeError, ValueError) as error:
         raise ValueError(f'Invalid opportunity {number}: {str(error) or type(error).__name__}') from error
 
+    # The importer starts new records at fetch time and retains prior updates on later runs.
+    if record.get('change_log') == [] and record.get('fetched_at') and record.get('updated_at') == record['fetched_at']:
+        fields['feed_debut'] = True
     return {**fields, 'score_evidence_status': status, 'linked_award_count': len(awards),
             'linked_paper_count': len(papers), 'source_url': url}
 

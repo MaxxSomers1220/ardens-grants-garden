@@ -199,7 +199,8 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
     const pad = environmentBed
       ? dry.clone().lerp(earth, .42).lerp(deep, .44).lerp(green, .19)
       : dry.clone().lerp(earth, .53).lerp(green, .17);
-    pad.lerp(new THREE.Color(["#403568", "#24546b", "#713951"][index % 3]), .82);
+    const rim = new THREE.Color(band.color);
+    pad.lerp(rim.clone().multiplyScalar(.28), .86);
     const verge = environmentBed ? pad.clone().lerp(green, .34).lerp(straw, .065) : pad.clone().lerp(straw, .09);
     const shift = points => points.map(point => point.add(new THREE.Vector3(0, 0, center)));
     const turfEdge = shift(loop(width + .31, depth + .23, .36, (x, z) => top(x, z + center), .063, index + .4));
@@ -207,7 +208,7 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
     const rise = shift(loop(width + .54, depth + .38, .39,
       (x, z) => lerp(lawn(x, z + center), top(x, z + center), .64), .068, index + .45));
     floor.wall(footing, rise, segment => earth.clone().multiplyScalar(1 + .12 * Math.sin(segment * 1.13 + index)));
-    floor.wall(rise, turfEdge, segment => pad.clone().lerp(straw, .42 + .085 * Math.cos(segment)));
+    floor.wall(rise, turfEdge, segment => rim.clone().multiplyScalar(.98 + .12 * Math.cos(segment)));
     floor.cover(turfEdge, top, ({ x, z }) => pad.clone().lerp(verge,
       .53 + .16 * Math.cos(x * .84 + z * 1.68) + .17 * Math.sin(z * 3.48)), [0, center]);
     return {
@@ -239,7 +240,7 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
       riseToPlot, walk, track, 1.14);
     const y = lawn(x, z);
     block(floor, x, y, z, .11, .59, .11, .12, wood);
-    block(floor, x, y + .43, z + .04, .57, .24, .09, .12, plaque);
+    block(floor, x, y + .43, z + .04, .57, .24, .09, .12, new THREE.Color(band.color));
     markers.push({ id: band.id, point: new THREE.Vector3(5.55, y + .63, z + .07) });
   }
 
@@ -339,6 +340,22 @@ export function createDeadlineTerrace(bed, plotGroup, paint, { createSurface, lo
     }
   }
   const wet = irrigated.mesh();
+  // Carry ripples along the local channel, including when the terrace bends around the globe.
+  wet.userData.flowTime = { value: -1 };
+  wet.material.onBeforeCompile = shader => {
+    shader.uniforms.flowTime = wet.userData.flowTime;
+    shader.vertexShader = "varying float channel;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>", "#include <begin_vertex>\n channel = position.z;"
+    );
+    shader.fragmentShader = "uniform float flowTime; varying float channel;\n" + shader.fragmentShader.replace(
+      "#include <opaque_fragment>", `
+        if (flowTime >= 0.) {
+          float wave = .5 + .5 * sin(channel * 8. - flowTime * 4.);
+          outgoingLight += vec3(.05,.54,.95) * (.45 + wave * wave);
+        }
+        #include <opaque_fragment>`
+    );
+  };
   const detailMesh = detail.mesh();
   plotGroup.add(round ? round.bend(detailMesh) : detailMesh, round ? round.bend(wet) : wet);
 

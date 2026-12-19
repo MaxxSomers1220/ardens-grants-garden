@@ -245,8 +245,8 @@ export function createGardenGlobe({
       rim.intensity = research ? .67 : .40;
       requestDraw();
     },
-    setMinimumScore(value) {
-      crops.setMinimumScore(value);
+    setMinimumScore(value, highlights) {
+      crops.setMinimumScore(value, highlights);
       requestDraw();
     },
     rotate,

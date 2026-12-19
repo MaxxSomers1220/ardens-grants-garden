@@ -22,53 +22,54 @@ function explicitlyRolling(description) {
     rollingStatement.test(statement) && !negativeSubmission.test(statement));
 }
 
-/** Arrange existing crop slots by their published deadline, without changing them. */
-export function makeDeadlinePath(slots) {
-  const dated = [];
-  const rolling = [];
-  const unstated = [];
-  slots.forEach((slot, order) => {
-    const { deadline_parsed, deadline_precision, deadline_description } = slot.record;
-    if (deadline_precision === "rolling") {
-      rolling.push(slot);
-    } else {
-      const instant = deadlineInstant(deadline_parsed);
-      if (Number.isFinite(instant)) dated.push({ slot, instant, order });
-      else if (explicitlyRolling(deadline_description)) rolling.push(slot);
-      else unstated.push(slot);
-    }
-  });
-  dated.sort((first, second) => first.instant - second.instant || first.order - second.order);
+const bands = [
+  { id: "urgent", label: "0–14 days", color: "#ff806e" },
+  { id: "soon", label: "15–45 days", color: "#ffc547" },
+  { id: "later", label: "46+ days", color: "#b69aff" },
+  { id: "rolling", label: "Rolling", color: "#57d5af" },
+  { id: "unstated", label: "Unstated", color: "#92c4ea" },
+  { id: "past", label: "Passed", color: "#a5a6ad" },
+];
 
-  const terraces = [];
-  const addTerrace = (id, label, members) => {
-    if (members.length) terraces.push({ id, label, slots: members });
-  };
-  if (dated.length) {
-    const firstYear = new Date(dated[0].instant).getUTCFullYear();
-    const early = [];
-    const late = [];
-    const later = [];
-    let laterStart;
-    let laterEnd;
-    for (const { slot, instant } of dated) {
-      const date = new Date(instant);
-      const year = date.getUTCFullYear();
-      if (year === firstYear) {
-        (date.getUTCMonth() < 6 ? early : late).push(slot);
-      } else {
-        later.push(slot);
-        laterStart ??= year;
-        laterEnd = year;
-      }
-    }
-    addTerrace("jan-jun", `Jan–Jun ${firstYear}`, early);
-    addTerrace("jul-dec", `Jul–Dec ${firstYear}`, late);
-    if (later.length) {
-      addTerrace("later", laterStart === laterEnd ? String(laterStart) : `${laterStart}–${laterEnd}`, later);
-    }
+const dayMs = 86400000;
+
+export function deadlineBand(record, now) {
+  if (record.deadline_precision === "rolling") return "rolling";
+  const instant = deadlineInstant(record.deadline_parsed);
+  if (!Number.isFinite(instant)) return explicitlyRolling(record.deadline_description) ? "rolling" : "unstated";
+  const days = Math.floor(instant / dayMs) - Math.floor(now / dayMs);
+  if (days < 0) return "past";
+  if (days <= 14) return "urgent";
+  if (days <= 45) return "soon";
+  return "later";
+}
+
+/** Keep source order for ties and use the same groups for navigation and counts. */
+export function makeDeadlinePath(slots, now = Date.now()) {
+  const groups = new Map(bands.map(band => [band.id, []]));
+  const open = [];
+  for (const slot of slots) {
+    const id = deadlineBand(slot.record, now);
+    groups.get(id).push(slot);
+    if (id !== "past" && id !== "unstated") open.push(slot);
   }
-  addTerrace("rolling", "Rolling deadlines", rolling);
-  addTerrace("unstated", "Deadline unstated", unstated);
-  return { terraces, slots: terraces.flatMap(terrace => terrace.slots) };
+  const terraces = [];
+  let nextDeadline;
+  for (const band of bands) {
+    const members = groups.get(band.id);
+    if (!members.length) continue;
+    if (band.id !== "rolling" && band.id !== "unstated") {
+      members.sort((a, b) => Date.parse(a.record.deadline_parsed) - Date.parse(b.record.deadline_parsed));
+      if (band.id !== "past") nextDeadline ??= members[0].record.deadline_parsed;
+    }
+    terraces.push({ ...band, slots: members, label: band.label + " · " + members.length });
+  }
+  return {
+    terraces,
+    slots: terraces.flatMap(terrace => terrace.slots),
+    openCount: open.length,
+    closingCount: groups.get("urgent").length + groups.get("soon").length,
+    ceilingCount: open.filter(slot => slot.record.award_amount_parsed?.ceiling > 0).length,
+    nextDeadline,
+  };
 }
