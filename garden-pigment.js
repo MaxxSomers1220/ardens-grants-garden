@@ -1,11 +1,13 @@
+import { edge, preview } from "./garden-lighting.js";
 // Anchor the wax strokes to the mesh so the grain turns with each globe.
 export function addCrayonFinish(mesh) {
   mesh.material.onBeforeCompile = shader => {
+    if (preview) shader.uniforms.lightWash = edge;
     shader.vertexShader = "varying vec3 paperPoint;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>",
       "#include <begin_vertex>\n paperPoint = position;"
     );
-    shader.fragmentShader = "varying vec3 paperPoint;\n" + shader.fragmentShader.replace(
+    shader.fragmentShader = (preview ? "uniform vec3 lightWash;\n" : "") + "varying vec3 paperPoint;\n" + shader.fragmentShader.replace(
       "#include <opaque_fragment>",
       `
         vec3 p = paperPoint;
@@ -25,6 +27,12 @@ export function addCrayonFinish(mesh) {
         outgoingLight += vec3(.12,.09,.05)*fade*smoothstep(.84,1.,grain);
         float edge = clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
         outgoingLight += vec3(.32,.48,.54)*pow(edge, 3.0) * smoothstep(.01, .045, footprint);
+        ${preview ? `
+          // Low-frequency shade on the wax surface, including terrace faces.
+          float shade = smoothstep(-.75,.65,sin(p.x*.53+p.z*.41+lightWash.r*6.));
+          float wall = 1. - abs(dot(normal,normalize(vViewPosition)));
+          outgoingLight *= 1. - lightWash.g * (.18*shade + .22*wall);
+        ` : ""}
         #include <opaque_fragment>
       `
     );

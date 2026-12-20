@@ -1,3 +1,4 @@
+import { preview, comparison } from "./garden-lighting.js";
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 import { createBedSway } from "./garden-bed-sway.js";
 import { createDeadlineTerrace } from "./garden-3d-deadline-terrace.js";
@@ -584,7 +585,8 @@ export function createGardenBed3D({
     if (sceneChanged || swaying) {
       layout.sway.update(swaying ? swayElapsed : 0, selectedPlant?.id);
       try {
-        renderer.render(scene, camera);
+        if (lightTest && bed.id === "neuro") lightTest(layout, camera, weather.research, swaying ? swayElapsed : 0, () => renderer.render(scene, camera));
+        else renderer.render(scene, camera);
       } catch (error) {
         reportUnavailable(error);
         return;
@@ -703,6 +705,8 @@ export function createGardenBed3D({
     if (walking) setWalk(false);
   }
 
+  const lightTest = preview && comparison({ scene, canvas, ambient, sun, rim, fill, globe: false });
+  if (preview) listen(window, "garden-lighting", () => requestFrame());
   function applyDepthLighting(depth) {
     rim.color.copy(rimTint).lerp(weather.research ? warm : cool, depth * .63);
     rim.intensity = weather.research ? .52 + depth * .33 : .34 + depth * .13;
@@ -732,6 +736,7 @@ export function createGardenBed3D({
       scene.remove(group);
       disposeGroup(group);
     }
+    if (preview) canvas.closest(".garden-bed-stage").style.backgroundImage = "";
     bed = next;
     group = new THREE.Group();
     group.add(nextGroup);
