@@ -1,3 +1,4 @@
+import { preview, comparison } from "./garden-lighting.js";
 import * as THREE from "./vendor/three-0.180.0/three.module.min.js";
 import { addGlobeCrops } from "./garden-globe-crops.js";
 import { createGlobeTerrain } from "./garden-globe-terrain.js";
@@ -68,6 +69,7 @@ export function createGardenGlobe({
     terrain = createGlobeTerrain(THREE, beds, paint);
     world.add(terrain.land, terrain.trails, terrain.banks, terrain.pads, terrain.lines, terrain.wet);
     crops = addGlobeCrops(THREE, world, terrain.plots, paint);
+    crops.plotGroup = world;
   } catch (error) {
     disposeMeshes();
     renderer.dispose();
@@ -146,7 +148,8 @@ export function createGardenGlobe({
     world.rotation.set(pose.pitch, pose.yaw, 0, "XYZ");
     world.updateMatrixWorld(true);
     try {
-      renderer.render(scene, camera);
+      if (lightTest) lightTest(crops, camera, terrain.wet.userData.research, 0, () => renderer.render(scene, camera));
+      else renderer.render(scene, camera);
     } catch (error) {
       reportUnavailable(error);
       return;
@@ -220,6 +223,8 @@ export function createGardenGlobe({
     event.preventDefault();
     reportUnavailable(new Error("The garden globe lost its WebGL context."));
   });
+  const lightTest = preview && comparison({ scene, canvas, ambient, sun, rim, fill, globe: true });
+  if (preview) listen(window, "garden-lighting", () => requestDraw());
   listen(document, "visibilitychange", requestDraw);
   listen(window, "resize", requestDraw, { passive: true });
   listen(touch, "change", requestDraw);
@@ -239,6 +244,7 @@ export function createGardenGlobe({
       }
     },
     setWeather({ funding, research }) {
+      terrain.wet.userData.research = research;
       terrain.wet.visible = Boolean(funding);
       sun.color.copy(research ? warm : sky);
       sun.intensity = research ? 1.55 : 1.10;

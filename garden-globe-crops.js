@@ -1,3 +1,4 @@
+import { edge, preview } from "./garden-lighting.js";
 import { namedGardenCrops } from "./garden-named-crops.js";
 
 const originalHeights = { healthy: .94, seedling: .69, corn: 1.06, pumpkin: .60, orchard: 1.08 };
@@ -460,10 +461,11 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
     vertexColors: true, roughness: detailedBed ? .88 : .93, metalness: 0, side: THREE.DoubleSide,
   });
   material.onBeforeCompile = shader => {
+    shader.uniforms.edgeLight = edge;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float cropPresence;\nvarying float vCropPresence;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCropPresence = cropPresence;");
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = (preview ? "uniform vec3 edgeLight;\n" : "") + shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vCropPresence;")
       .replace("#include <alphatest_fragment>", `#include <alphatest_fragment>
         if (vCropPresence < .999) {
@@ -475,6 +477,7 @@ export function addGlobeCrops(THREE, world, plots, paint = {}, { detailedBed = f
         float facing = abs(dot(normal, normalize(vViewPosition)));
         float ink = 1.0 - smoothstep(.08, .42, facing);
         outgoingLight = mix(outgoingLight * 1.12, vec3(.032, .014, .060), ink * .66);
+        ${preview ? "outgoingLight += edgeLight * ((1.0-facing)*(1.0-facing)) * max(0.,dot(normal,vec3(-.62,.78,0.)));" : ""}
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => "arden-radial-crop-presence";
